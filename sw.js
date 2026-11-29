@@ -4,11 +4,11 @@
    нет совсем — открывается последняя сохранённая копия. Данные дневника
    здесь не хранятся и не проходят: они в localStorage и на Google Диске.
    Чужие адреса (Google, Gemini, DeepSeek, сервер браслета) не трогаем. */
-const CACHE = 'dnevnik-v1';
+const CACHE = 'dnevnik-v2';
 const SCOPE = self.registration.scope;               // …/dnevnik/
 const PAGE = SCOPE;                                   // ключ кэша для страницы
 const STATIC = ['manifest.webmanifest', 'icon-192.png', 'icon-512.png',
-  'icon-maskable-512.png', 'apple-touch-icon.png'].map(f => new URL(f, SCOPE).href);
+  'icon-maskable-512.png', 'apple-touch-icon.png', 'hero.png'].map(f => new URL(f, SCOPE).href);
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll([PAGE, ...STATIC])));

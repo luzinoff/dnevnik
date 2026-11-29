@@ -455,7 +455,7 @@ button:focus-visible,.dn-date:focus-within{outline:2px solid var(--accent);outli
 .hero-btn[hidden]{display:none}
 .hero-top{display:flex;align-items:center;gap:12px;user-select:none}
 .hero-ava{width:58px;height:58px;border-radius:18px;border:0;background:var(--accent-soft);display:grid;place-items:center;font-size:31px;flex:none;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent}
-.hero-id{flex:1;min-width:0}
+.hero-ava img{width:100%;height:100%;object-fit:contain;display:block} .hero-ava.img{background:var(--accent-soft);padding:3px} .hero-id{flex:1;min-width:0} .hero-cap{flex:none;text-align:center;text-decoration:none;color:inherit;border-radius:12px;padding:4px 6px;background:var(--accent-soft);min-width:62px} .hero-cap b{display:block;font-size:15px;line-height:1.2;white-space:nowrap} .hero-cap span{display:block;font-size:10px;color:var(--ink-3);white-space:nowrap}
 .hero-name{border:0;background:none;padding:0;font:inherit;color:inherit;font-weight:650;font-size:18px;cursor:pointer;text-align:left;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hero-cls{color:var(--ink-2);font-size:13px;margin-top:3px}
 .hero-lvl{text-align:center;flex:none;min-width:48px}
@@ -2869,9 +2869,10 @@ function rHero(){
   $('#v-hero').innerHTML=`
   <div class="card hero-card">
     <div class="hero-top">
-      <button class="hero-ava" id="heroAva" title="Аватар — по самому сильному скиллу">${H.ava}</button>
+      <button class="hero-ava img" id="heroAva" title="Мой герой"><img src="hero.png" alt="${H.ava}"></button>
       <div class="hero-id"><button class="hero-name" id="heroName" title="Переименовать">${esc(name)} <span class="muted">✎</span></button>
         <div class="hero-cls">${esc(H.cls)}${heroRom?' · <span style="color:var(--accent-2)">скрытое открыто</span>':''}</div></div>
+      ${heroCapHTML(H)}
       <div class="hero-lvl"><b>${H.lvl}</b><span>уровень</span></div>
     </div>
     <div class="bar hero-xp"><i style="width:${pct}%"></i></div>
@@ -2906,6 +2907,17 @@ function rHero(){
   $$('#v-hero [data-q]').forEach(b=>b.onclick=()=>{cur=today();go('day')});
   $$('#v-hero [data-sk]').forEach(b=>b.onclick=()=>heroSkillSheet(H,b.dataset.sk));
   $$('#v-hero [data-m]').forEach(b=>b.onclick=()=>lifeMonthSheet(b.dataset.m));
+}
+/* Портфель героя: активы без ипотеки из «Капитала» Бюджета. Бюджет сам пишет итог
+   в luz.cap (тот же сайт — общий localStorage) при каждой отрисовке; расчёт не дублируем. */
+function heroCapHTML(H){
+  let c=null; try{c=JSON.parse(localStorage.getItem('luz.cap')||'null')}catch(e){}
+  if(!H.info.bud&&!c) return '';
+  const file=location.protocol==='file:', url=file?'../Budget/index.html#cap':'/budget/#cap';
+  if(!c||typeof c.tot!=='number') return `<a class="hero-cap" href="${url}" title="Открой Бюджет один раз — появится сумма"><b>💼 —</b><span>открой Бюджет</span></a>`;
+  const v=c.tot, a=Math.abs(v), f=a>=1e6?(v/1e6).toFixed(a>=1e7?0:1).replace('.',',')+' млн':a>=1e3?Math.round(v/1e3)+' тыс':String(Math.round(v));
+  const d=new Date(c.ts), dd=String(d.getDate()).padStart(2,'0')+'.'+String(d.getMonth()+1).padStart(2,'0');
+  return `<a class="hero-cap" href="${url}" title="Капитал без ипотеки, из Бюджета · обновлено ${dd}${c.unknown?' · без '+c.unknown+' поз. без курса':''}"><b>💼 ${f} ₽</b><span>капитал · ${dd}</span></a>`;
 }
 function heroSkillSheet(H,k){
   const s=HERO_BY[k], x=H.S[k], T=today();
