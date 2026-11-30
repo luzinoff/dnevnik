@@ -1254,6 +1254,28 @@ function load(){
   /* «Руч» — наблюдение, а не достижение: вес держим нулевым */
   ACTS.filter(a=>a.w0).forEach(a=>CFG.weights[a.k]=0);
   initFilters();
+  try{tabBase=localStorage.getItem(LS)}catch(e){}
+}
+/* ---- несколько вкладок (30.11.2026) ----
+   Приложение и вкладка браузера (или две вкладки) делят localStorage и базу
+   слияния LSB. Раньше отставшая вкладка при сохранении или обмене писала свой
+   старый DB: при слиянии с базой, где свежие правки уже были, они считались
+   удалёнными и пропадали (так 30.11 исчезло дело, добавленное помощником).
+   Теперь вкладка помнит, что сама последний раз видела в хранилище (tabBase),
+   и если там уже другое — сначала сливает трёхсторонне: база — tabBase,
+   своё — DB, чужое — хранилище. Зовётся перед сохранением, перед обменом
+   с Диском, по событию storage и при возврате на вкладку. */
+var tabBase=null;
+function tabCatchUp(){
+  let s=null; try{s=localStorage.getItem(LS)}catch(e){return false}
+  if(!s||s===tabBase) return false;
+  try{
+    const o=normalize(JSON.parse(s)), b=tabBase?normalize(JSON.parse(tabBase)):undefined;
+    const m=merge3(b,DB,o,false);
+    m.updated=Math.max(DB.updated||0,o.updated||0);
+    DB=Object.assign(BLANK(),m); tabBase=s;
+    return true;
+  }catch(e){return false}
 }
 function seedFromFile(){
   try{
@@ -1399,9 +1421,11 @@ function migrateClean(){
   return hit;
 }
 function save(push=true){
+  const caught=tabCatchUp();
   tidyDays();
   DB.updated=Date.now();
-  try{localStorage.setItem(LS,JSON.stringify(DB))}catch(e){toast('Хранилище переполнено')}
+  try{const s=JSON.stringify(DB);localStorage.setItem(LS,s);tabBase=s}catch(e){toast('Хранилище переполнено')}
+  if(caught) setTimeout(renderSafe,0);
   if(push&&CFG.autoSync&&CFG.clientId&&CFG.everSignedIn) queuePush();
 }
 function saveCfg(){try{localStorage.setItem(LSC,JSON.stringify(CFG))}catch(e){} luzShared.push(luzDiaryOwn())}
@@ -1691,12 +1715,13 @@ async function syncNow(interactive,mode='sync'){
       const n=normalize(r);
       remote=remote?merge3(undefined,remote,n,(remote.updated||0)>=(n.updated||0)):n;
     }
+    tabCatchUp();
     const before=stab(DB);
     const t0=Date.now();
     let next= !remote||mode==='up' ? DB : mode==='down' ? remote : mergeDB(DB,remote);
     DB=Object.assign(BLANK(),next);
     initFilters();
-    try{localStorage.setItem(LS,JSON.stringify(DB))}catch(e){throw new Error('не хватает места в хранилище браузера')}
+    try{const s=JSON.stringify(DB);localStorage.setItem(LS,s);tabBase=s}catch(e){throw new Error('не хватает места в хранилище браузера')}
     const now=stab(DB), got=now!==before;
     const body=JSON.stringify(DB);
     const sent= !remote || ids.length>1 || now!==stab(remote);
@@ -4766,7 +4791,7 @@ const flushPush=()=>{
   if(SY.timer){clearTimeout(SY.timer);SY.timer=null;syncNow(false).catch(()=>{})}
   else if(SY.pending&&!SY.busy){SY.pending=false;syncNow(false).catch(()=>{})}
 };
-document.addEventListener('visibilitychange',()=>{document.hidden?flushPush():syncOnReturn()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flushPush();else{if(tabCatchUp())renderSafe();syncOnReturn()}});
 window.addEventListener('focus',syncOnReturn);
 window.addEventListener('pagehide',flushPush);
 /* общие настройки поменяли в бюджете или медкарте (в соседней вкладке) */
@@ -4777,7 +4802,7 @@ function luzDiaryOnShared(){
   try{localStorage.setItem(LSC,JSON.stringify(CFG))}catch(_){}
   if(tab==='day'||tab==='stats') renderSafe();
 }
-window.addEventListener('storage',e=>{ if(e.key===LUZ_SHARED) luzDiaryOnShared() });
+window.addEventListener('storage',e=>{ if(e.key===LUZ_SHARED) luzDiaryOnShared(); if(e.key===LS&&tabCatchUp()) renderSafe() });
 window.addEventListener('beforeunload',flushPush);
 /* Кнопка 🔄 в шапке — как в медкарте: одно нажатие сразу запускает обмен.
    Не настроено (нет Client ID) или страница открыта с диска — открываем
