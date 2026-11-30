@@ -2388,6 +2388,7 @@ function hgPane(med){
    Напоминания и утреннюю сводку шлёт сервер (todo_remind.py в Telegram),
    приложение их не показывает. */
 const TODO='todo';
+const TODO_REM=[[1440,'за сутки'],[120,'за 2 часа'],[60,'за час'],[30,'за 30 мин'],[0,'в момент']];
 const TODO_REP=[['','Без повтора'],['day','Каждый день'],['week','Каждую неделю'],['month','Каждый месяц']];
 const todoTile=k=>k?ACTS.find(a=>a.k===k):null;
 const todoLine=x=>{const a=todoTile(x.tile);return `${a?a.ic:'✅'} ${String(x.text).trim()}`};
@@ -2414,7 +2415,7 @@ function todoDone(x,on){
     x.done=true; x.doneAt=Date.now(); x.doneDay=t;
     if(x.rep&&!DB.goals.some(g=>g.from===x.id)){
       const nx={id:uid(),text:x.text,scope:TODO,done:false,created:t,due:todoNext(x.due,x.rep),rep:x.rep,from:x.id};
-      if(x.at) nx.at=x.at; if(x.tile) nx.tile=x.tile;
+      if(x.at) nx.at=x.at; if(x.tile) nx.tile=x.tile; if(x.rem) nx.rem=[...x.rem];
       DB.goals.unshift(nx);
     }
     return;
@@ -2438,8 +2439,10 @@ function todoSort(g){
 const todoFields=x=>`<div id="tdF">
   <div class="row" style="gap:8px;margin-bottom:12px">
     <label class="fld" style="flex:1;margin:0"><span>Срок</span><input type="date" id="tdDue" value="${x.due||''}"></label>
-    <label class="fld" style="flex:1;margin:0"><span>Время напоминания</span><input type="time" id="tdAt" value="${x.at||''}"></label>
+    <label class="fld" style="flex:1;margin:0"><span>Время</span><input type="time" id="tdAt" value="${x.at||''}"></label>
   </div>
+  <div class="small muted" style="margin:-4px 2px 6px">Напоминания в Telegram (если указано время; без отметок — в само время)</div>
+  <div class="chips" id="tdRem" style="margin-bottom:12px">${TODO_REM.map(([m,n])=>`<button type="button" class="chip${(x.rem||[]).includes(m)?' on':''}" data-m="${m}">${n}</button>`).join('')}</div>
   <label class="fld" style="margin-bottom:12px"><span>Плитка дня при выполнении</span><select id="tdTile">
     <option value="">— без плитки (только строка в дневник дня)</option>
     ${ACT_GROUPS.map(gr=>`<optgroup label="${esc(gr.g)}">${gr.items.filter(a=>!a.w0).map(a=>`<option value="${a.k}"${a.k===x.tile?' selected':''}>${a.ic} ${esc(a.lb)}</option>`).join('')}</optgroup>`).join('')}
@@ -2450,10 +2453,13 @@ const todoFields=x=>`<div id="tdF">
 function todoRead(x){
   const v=id=>($(id)||{}).value||'';
   const due=v('#tdDue'), at=v('#tdAt'), tile=v('#tdTile'), rp=v('#tdRep');
+  const rem=$$('#tdRem .chip.on').map(b=>+b.dataset.m).sort((a,b)=>b-a);
+  rem.length?x.rem=rem:delete x.rem;
   due?x.due=due:delete x.due; at?x.at=at:delete x.at; tile?x.tile=tile:delete x.tile; rp?x.rep=rp:delete x.rep;
   if(x.at&&!x.due) x.due=today();
 }
-const todoClear=x=>{['due','at','tile','rep','from'].forEach(k=>delete x[k])};
+const todoBind=()=>$$('#tdRem .chip').forEach(b=>b.onclick=()=>b.classList.toggle('on'));
+const todoClear=x=>{['due','at','tile','rep','rem','from'].forEach(k=>delete x[k])};
 function rGoals(){
   const hgM=hgMed(); if(hgM) hgMigrate(hgM);
   initFilters();
@@ -2475,7 +2481,7 @@ function rGoals(){
     <div class="row" style="margin-bottom:7px;gap:4px">
     <button class="pill gtg ${x.done?'on':''}" data-id="${x.id}" style="flex:1;margin:0">
       <span class="box"><svg viewBox="0 0 24 24"><path d="M4 12l6 6L20 6"/></svg></span>
-      <span class="nm"><span style="${x.done?'opacity:.55;text-decoration:line-through':''}">${esc(x.text)}</span>${x.scope===TODO&&(x.due||x.tile||x.rep)?`<span class="tdm${todoLate(x)?' late':''}">${[x.due?'⏰ '+todoWhen(x):'',todoTile(x.tile)?todoTile(x.tile).ic+' '+todoTile(x.tile).lb:'',x.rep?'🔁':''].filter(Boolean).join(' · ')}</span>`:''}</span>
+      <span class="nm"><span style="${x.done?'opacity:.55;text-decoration:line-through':''}">${esc(x.text)}</span>${x.scope===TODO&&(x.due||x.tile||x.rep)?`<span class="tdm${todoLate(x)?' late':''}">${[x.due?'⏰ '+todoWhen(x):'',todoTile(x.tile)?todoTile(x.tile).ic+' '+todoTile(x.tile).lb:'',x.rep?'🔁':'',x.rem&&x.at?'🔔'+x.rem.length:''].filter(Boolean).join(' · ')}</span>`:''}</span>
     </button>
     <button class="btn ghost ged" data-id="${x.id}" title="Изменить" style="flex:none">✎</button>
     </div>`).join(''):'<div class="empty">Целей нет</div>'}
@@ -2495,7 +2501,7 @@ function rGoals(){
       <div class="row"><button class="btn" data-close style="flex:1">Отмена</button>
         <button class="btn primary" id="gok" style="flex:1">Добавить</button></div>`);
     setTimeout(()=>$('#gt').focus(),80);
-    const tdShow=()=>{$('#tdF').style.display=$('#gs').value===TODO?'':'none'}; tdShow(); $('#gs').onchange=tdShow;
+    const tdShow=()=>{$('#tdF').style.display=$('#gs').value===TODO?'':'none'}; tdShow(); $('#gs').onchange=tdShow; todoBind();
     $('#gok').onclick=()=>{const t=$('#gt').value.trim();if(!t)return toast('Пусто');
       const ng={id:uid(),text:t,scope:$('#gs').value,done:false,created:today()};
       if(ng.scope===TODO) todoRead(ng);
@@ -2545,7 +2551,7 @@ function editGoal(id){
       <button class="btn primary" id="gok">Сохранить</button></div>`);
   bindTypeFields('goals',x.scope);
   const tdShow=()=>{$('#tdF').style.display=$('#ekind').value==='goals'&&$('#esec').value===TODO?'':'none'};
-  tdShow(); $('#esec').addEventListener('change',tdShow); $('#ekind').addEventListener('change',tdShow);
+  tdShow(); todoBind(); $('#esec').addEventListener('change',tdShow); $('#ekind').addEventListener('change',tdShow);
   $('#gdel').onclick=()=>{
     if(!confirm('Удалить цель?'))return;
     DB.goals=DB.goals.filter(y=>y.id!==id); save(); closeSheet(); rGoals();
