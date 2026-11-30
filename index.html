@@ -2420,7 +2420,7 @@ function hgPane(med){
    приложение их не показывает. */
 const TODO='todo';
 const TODO_REM=[[1440,'за сутки'],[120,'за 2 часа'],[60,'за час'],[30,'за 30 мин'],[0,'в момент']];
-const TODO_REP=[['','Без повтора'],['day','Каждый день'],['week','Каждую неделю'],['month','Каждый месяц']];
+const TODO_REP=[['','Без повтора'],['day','Каждый день'],['week','Каждую неделю'],['month','Каждый месяц'],['half','Раз в полгода'],['year','Раз в год']];
 const todoTile=k=>k?ACTS.find(a=>a.k===k):null;
 const todoLine=x=>{const a=todoTile(x.tile);return `${a?a.ic:'✅'} ${String(x.text).trim()}`};
 function todoWhen(x){
@@ -2433,7 +2433,7 @@ function todoNext(due,rep){
   const d=pISO(due||today());
   if(rep==='day') d.setDate(d.getDate()+1);
   else if(rep==='week') d.setDate(d.getDate()+7);
-  else if(rep==='month'){const dd=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+1);
+  else if(rep==='month'||rep==='half'||rep==='year'){const dd=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+({month:1,half:6,year:12})[rep]);
     d.setDate(Math.min(dd,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()))}
   return iso(d);
 }
