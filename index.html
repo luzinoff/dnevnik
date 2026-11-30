@@ -164,6 +164,9 @@ textarea{resize:vertical;min-height:90px;line-height:1.6}
 /* Дела: строка срока под текстом */
 .tdm{display:block;font-size:12.5px;color:var(--ink-3);margin-top:2px}
 .tdm.late{color:var(--warn)}
+/* Дела: черта «Выполнено» между открытыми и сделанными */
+.td-sep{display:flex;align-items:center;gap:10px;margin:18px 4px 10px;font-size:12.5px;color:var(--ink-3)}
+.td-sep::before,.td-sep::after{content:"";flex:1;border-top:1px solid var(--line)}
 .pill .tm{font-size:11px;color:var(--ink-3);font-variant-numeric:tabular-nums}
 /* Ряд оценки ночи: ручная оценка, оценка браслета и минимальный пульс.
    Все три колонки устроены одинаково — подпись сверху, элемент под ней
@@ -2462,6 +2465,9 @@ function todoRead(x){
   if(x.at&&!x.due) x.due=today();
 }
 const todoBind=()=>$$('#tdRem .chip').forEach(b=>b.onclick=()=>b.classList.toggle('on'));
+/* в «Делах» выполненные (todoSort ставит их вниз) отделены чертой «Выполнено · N» */
+const todoSep=(g,i)=>gfilter===TODO&&g[i].done&&(i===0||!g[i-1].done)
+  ?`<div class="td-sep">Выполнено · ${g.filter(x=>x.done).length}</div>`:'';
 const todoClear=x=>{['due','at','tile','rep','rem','from'].forEach(k=>delete x[k])};
 function rGoals(){
   const hgM=hgMed(); if(hgM) hgMigrate(hgM);
@@ -2480,7 +2486,7 @@ function rGoals(){
     </div>
     <button class="btn sm" id="gAdd" style="margin-top:11px">+ Новая цель</button>`}
   </div>
-  ${gfilter===HG_TAB?hgPane(hgM):g.length?g.map(x=>`
+  ${gfilter===HG_TAB?hgPane(hgM):g.length?g.map((x,i)=>todoSep(g,i)+`
     <div class="row" style="margin-bottom:7px;gap:4px">
     <button class="pill gtg ${x.done?'on':''}" data-id="${x.id}" style="flex:1;margin:0">
       <span class="box"><svg viewBox="0 0 24 24"><path d="M4 12l6 6L20 6"/></svg></span>
