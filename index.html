@@ -164,6 +164,7 @@ textarea{resize:vertical;min-height:90px;line-height:1.6}
 /* Дела: строка срока под текстом */
 .tdm{display:block;font-size:12.5px;color:var(--ink-3);margin-top:2px}
 .tdpl{color:var(--accent);text-decoration:none}
+.tdinf{display:block;font-size:12.5px;color:var(--ink-3);margin-top:2px;white-space:pre-wrap}
 .tdm.late{color:var(--warn)}
 /* Дела: черта «Выполнено» между открытыми и сделанными */
 .td-sep{display:flex;align-items:center;gap:10px;margin:18px 4px 10px;font-size:12.5px;color:var(--ink-3)}
@@ -2449,7 +2450,7 @@ function todoDone(x,on){
     x.done=true; x.doneAt=Date.now(); x.doneDay=t;
     if(x.rep&&!DB.goals.some(g=>g.from===x.id)){
       const nx={id:uid(),text:x.text,scope:TODO,done:false,created:t,due:todoNext(x.due,x.rep),rep:x.rep,from:x.id};
-      if(x.at) nx.at=x.at; if(x.tile) nx.tile=x.tile; if(x.rem) nx.rem=[...x.rem]; if(x.place) nx.place=x.place;
+      if(x.at) nx.at=x.at; if(x.tile) nx.tile=x.tile; if(x.rem) nx.rem=[...x.rem]; if(x.place) nx.place=x.place; if(x.info) nx.info=x.info;
       DB.goals.unshift(nx);
     }
     return;
@@ -2470,7 +2471,9 @@ function todoSort(g){
   return [...g.filter(x=>!x.done).sort((a,b)=>k(a)<k(b)?-1:k(a)>k(b)?1:0),
           ...g.filter(x=>x.done).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0))];
 }
+/* подробности дела (info): заголовок короткий и уходит строкой в дневник дня, детали — здесь (01.12.2026) */
 const todoFields=x=>`<div id="tdF">
+  <label class="fld" style="margin-bottom:12px"><span>Подробности (в дневник дня не попадут)</span><textarea id="tdInfo" style="min-height:70px">${esc(x.info||'')}</textarea></label>
   <div class="row" style="gap:8px;margin-bottom:12px">
     <label class="fld" style="flex:1;margin:0"><span>Срок</span><input type="date" id="tdDue" value="${x.due||''}"></label>
     <label class="fld" style="flex:1;margin:0"><span>Время</span><input type="time" id="tdAt" value="${x.at||''}"></label>
@@ -2486,7 +2489,8 @@ const todoFields=x=>`<div id="tdF">
 </div>`;
 function todoRead(x){
   const v=id=>($(id)||{}).value||'';
-  const due=v('#tdDue'), at=v('#tdAt'), tile=v('#tdTile'), rp=v('#tdRep');
+  const due=v('#tdDue'), at=v('#tdAt'), tile=v('#tdTile'), rp=v('#tdRep'), inf=v('#tdInfo').trim().slice(0,1000);
+  inf?x.info=inf:delete x.info;
   const rem=$$('#tdRem .chip.on').map(b=>+b.dataset.m).sort((a,b)=>b-a);
   rem.length?x.rem=rem:delete x.rem;
   due?x.due=due:delete x.due; at?x.at=at:delete x.at; tile?x.tile=tile:delete x.tile; rp?x.rep=rp:delete x.rep;
@@ -2496,7 +2500,7 @@ const todoBind=()=>$$('#tdRem .chip').forEach(b=>b.onclick=()=>b.classList.toggl
 /* в «Делах» выполненные (todoSort ставит их вниз) отделены чертой «Выполнено · N» */
 const todoSep=(g,i)=>gfilter===TODO&&g[i].done&&(i===0||!g[i-1].done)
   ?`<div class="td-sep">Выполнено · ${g.filter(x=>x.done).length}</div>`:'';
-const todoClear=x=>{['due','at','tile','rep','rem','from','place'].forEach(k=>delete x[k])};
+const todoClear=x=>{['due','at','tile','rep','rem','from','place','info'].forEach(k=>delete x[k])};
 function rGoals(){
   const hgM=hgMed(); if(hgM) hgMigrate(hgM);
   initFilters();
@@ -2518,7 +2522,7 @@ function rGoals(){
     <div class="row" style="margin-bottom:7px;gap:4px">
     <button class="pill gtg ${x.done?'on':''}" data-id="${x.id}" style="flex:1;margin:0">
       <span class="box"><svg viewBox="0 0 24 24"><path d="M4 12l6 6L20 6"/></svg></span>
-      <span class="nm"><span style="${x.done?'opacity:.55;text-decoration:line-through':''}">${esc(x.text)}</span>${x.scope===TODO&&(x.due||x.tile||x.rep)?`<span class="tdm${todoLate(x)?' late':''}">${[x.due?'⏰ '+todoWhen(x):'',todoTile(x.tile)?todoTile(x.tile).ic+' '+todoTile(x.tile).lb:'',x.rep?'🔁':'',x.rem&&x.at?'🔔'+x.rem.length:''].filter(Boolean).join(' · ')}${x.place?' · '+todoPlace(x):''}</span>`:''}</span>
+      <span class="nm"><span style="${x.done?'opacity:.55;text-decoration:line-through':''}">${esc(x.text)}</span>${x.scope===TODO&&x.info?`<span class="tdinf">${esc(x.info)}</span>`:''}${x.scope===TODO&&(x.due||x.tile||x.rep)?`<span class="tdm${todoLate(x)?' late':''}">${[x.due?'⏰ '+todoWhen(x):'',todoTile(x.tile)?todoTile(x.tile).ic+' '+todoTile(x.tile).lb:'',x.rep?'🔁':'',x.rem&&x.at?'🔔'+x.rem.length:''].filter(Boolean).join(' · ')}${x.place?' · '+todoPlace(x):''}</span>`:''}</span>
     </button>
     <button class="btn ghost ged" data-id="${x.id}" title="Изменить" style="flex:none">✎</button>
     </div>`).join(''):'<div class="empty">Целей нет</div>'}
