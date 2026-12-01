@@ -403,6 +403,8 @@ input[type=text],input[type=number],input[type=date],input[type=time],input[type
   color:var(--surface);font-size:10.5px;line-height:18px;text-align:center;
   position:absolute;top:-6px;right:-4px;box-shadow:0 0 0 2px var(--surface)}
 .act .n:empty{display:none}
+/* автоплитка («Режим сна»): ставится сама, рамка пунктиром — нажатием не меняется */
+.act.auto{border-style:dashed;cursor:help}
 /* «Была тренировка» — такой же кружок со счётом, как у плиток (25.11.2026) */
 .act-n{position:absolute;top:-6px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--accent);
   color:var(--surface);font-size:10.5px;font-weight:700;line-height:18px;text-align:center;box-shadow:0 0 0 2px var(--surface)}
@@ -970,6 +972,8 @@ const ACT_GROUPS=[
    {k:'medit', ic:'🧘', lb:'Медитация'},
    /* добавлено 22.11.2026: разобрал чувства — дневник эмоций, ИИ-психолог, рефлексия */
    {k:'emo',   ic:'💭', lb:'Разбор эмоций', hint:'разобрал свои чувства: дневник эмоций, ИИ-психолог, рефлексия'},
+   /* добавлено 01.12.2026 (привычка из целей): ставится сама по «Лёг»/«Встал», нажатием не меняется */
+   {k:'sleepreg', ic:'😴', lb:'Режим сна', auto:true, hint:'ставится сам: лёг до 00:30 и встал до 8:00'},
    {k:'post',  ic:'📣', lb:'Посты'}]}
 ];
 const ACTS=[{k:'sport', ic:'🏋️', lb:'Спорт'}, ...ACT_GROUPS.flatMap(g=>g.items)];
@@ -1447,7 +1451,27 @@ function day(d=cur){
 /* перед записью: черновик с содержимым — в базу, опустевшие дни — вон
    (опустевший текущий день остаётся черновиком, чтобы ссылки на него
    в открытом экране продолжали работать) */
+/* «Режим сна» (плитка sleepreg) — автоотметка: лёг до 00:30 (вечером с 18:00
+   или ночью до 00:30) и встал с 04:00 до 08:00. Пересчитывается при каждом
+   save() для дней начиная с SLEEPREG_FROM, поэтому ловит и ручной ввод, и
+   данные браслета, и снимает отметку, если время поправили. Прошлые дни
+   не пересчитываем: иначе задним числом поменялись бы баллы и календарь жизни. */
+const SLEEPREG_FROM='2026-12-01';
+function sleepRegOk(x){
+  const b=mins(x.bed), r=mins(x.rise);
+  if(b==null||r==null) return false;
+  return (b>=18*60||b<30) && r>=4*60 && r<8*60;
+}
+function applySleepReg(){
+  for(const k in DB.days){
+    if(k<SLEEPREG_FROM) continue;
+    const x=DB.days[k]; if(!x||typeof x!=='object') continue;
+    if(sleepRegOk(x)) x.sleepreg=1; else delete x.sleepreg;
+  }
+  const {d,x}=dayDraft; if(d&&x&&d>=SLEEPREG_FROM){ if(sleepRegOk(x)) x.sleepreg=1; else delete x.sleepreg }
+}
 function tidyDays(){
+  applySleepReg();
   const {d,x}=dayDraft;
   if(d&&x&&Object.keys(x).length){ if(!DB.days[d]) DB.days[d]=x; dayDraft={d:'',x:null} }
   for(const k in DB.days){
@@ -1945,7 +1969,7 @@ function rDay(){
         <div class="ghd">${g.g}</div>
         <div class="acts">${g.items.map(a=>{
           const v=+x[a.k]||0;
-          return `<button class="act ${v?'on':''}" data-k="${a.k}"${a.hint?` title="${esc(a.hint)}"`:''}><span class="n">${v||''}</span>
+          return `<button class="act ${v?'on':''}${a.auto?' auto':''}" data-k="${a.k}"${a.hint?` title="${esc(a.hint)}"`:''}><span class="n">${v||''}</span>
             <div class="ic">${a.ic}</div><div class="lb">${a.lb}</div></button>`}).join('')}</div>
       </div>`).join('')}</div>
   </div>
@@ -2126,6 +2150,9 @@ function bindDay(){
   const flushNote=()=>{const n=$('#nt'); if(n&&n._t){clearTimeout(n._t); n._t=null;
     const v=n.value.trim(); v?x.note=v:delete x.note}};
   const bump=(k,dir)=>{
+    const ak=ACTS.find(t=>t.k===k);
+    if(ak&&ak.auto){ toast(cur<SLEEPREG_FROM?'«Режим сна» считается с 1 декабря 2026'
+      :'Ставится сам: лёг до 00:30 и встал до 8:00. Поправьте «Лёг» и «Встал»'); return 'auto' }
     flushNote();
     x[k]=clamp((+x[k]||0)+dir,0,3); if(!x[k])delete x[k];
     save(); rDay();
@@ -2134,7 +2161,7 @@ function bindDay(){
   A.onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;
     if(held){held=false;return}
     const k=b.dataset.k;
-    bump(k, +1);
+    if(bump(k, +1)==='auto') return;
     const a=ACTS.find(t=>t.k===k);
     if(a&&a.ask) actAsk(a,x);
   };
