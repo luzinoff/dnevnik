@@ -403,8 +403,12 @@ input[type=text],input[type=number],input[type=date],input[type=time],input[type
   color:var(--surface);font-size:10.5px;line-height:18px;text-align:center;
   position:absolute;top:-6px;right:-4px;box-shadow:0 0 0 2px var(--surface)}
 .act .n:empty{display:none}
-/* автоплитка («Режим сна»): ставится сама, рамка пунктиром — нажатием не меняется */
+/* автоплитка: ставится сама, рамка пунктиром — нажатием не меняется */
 .act.auto{border-style:dashed;cursor:help}
+/* «Режим сна» — кружок «1» в заголовке «Тело и сон», как у плиток */
+.sr-n{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--accent);
+  color:var(--surface);font-size:11.5px;font-weight:700;line-height:20px;text-align:center;cursor:help}
+.sr-n[hidden]{display:none}
 /* «Была тренировка» — такой же кружок со счётом, как у плиток (25.11.2026) */
 .act-n{position:absolute;top:-6px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--accent);
   color:var(--surface);font-size:10.5px;font-weight:700;line-height:18px;text-align:center;box-shadow:0 0 0 2px var(--surface)}
@@ -973,7 +977,9 @@ const ACT_GROUPS=[
    /* добавлено 22.11.2026: разобрал чувства — дневник эмоций, ИИ-психолог, рефлексия */
    {k:'emo',   ic:'💭', lb:'Разбор эмоций', hint:'разобрал свои чувства: дневник эмоций, ИИ-психолог, рефлексия'},
    /* добавлено 01.12.2026 (привычка из целей): ставится сама по «Лёг»/«Встал», нажатием не меняется */
-   {k:'sleepreg', ic:'😴', lb:'Режим сна', auto:true, hint:'ставится сам: лёг до 00:30 и встал до 8:00'},
+   /* hide: с 01.12.2026 (вечер) плиткой не показывается — вместо неё кружок «1»
+      в заголовке «Тело и сон»; в балл, ИИ и статистику идёт как обычная активность */
+   {k:'sleepreg', ic:'😴', lb:'Режим сна', auto:true, hide:true, hint:'ставится сам: лёг до 00:30 и встал до 8:00'},
    {k:'post',  ic:'📣', lb:'Посты'}]}
 ];
 const ACTS=[{k:'sport', ic:'🏋️', lb:'Спорт'}, ...ACT_GROUPS.flatMap(g=>g.items)];
@@ -1915,7 +1921,7 @@ function rDay(){
   $('#v-day').innerHTML=`
 
   <div class="card">
-    <h2>😴 Тело и сон <span class="right" id="sleepTot">${x.sleepH!=null?fmtH(x.sleepH):''}</span></h2>
+    <h2>😴 Тело и сон <span class="sr-n" id="sleepTot" title="Режим сна соблюдён: лёг до 00:30 и встал до 8:00 — +1 к баллу"${x.sleepreg?'':' hidden'}>1</span></h2>
     <div class="body-top">
       <div class="bt-col fix"><span class="bt-lb">Оценка сна</span>
         <div class="rate" id="sq">${[1,2,3,4,5].map(i=>`<button data-v="${i}" class="${x.slept===i?'on':''}">${i}</button>`).join('')}</div></div>
@@ -1967,7 +1973,7 @@ function rDay(){
     <div id="acts">${ACT_GROUPS.map(g=>`
       <div class="agroup">
         <div class="ghd">${g.g}</div>
-        <div class="acts">${g.items.map(a=>{
+        <div class="acts">${g.items.filter(a=>!a.hide).map(a=>{
           const v=+x[a.k]||0;
           return `<button class="act ${v?'on':''}${a.auto?' auto':''}" data-k="${a.k}"${a.hint?` title="${esc(a.hint)}"`:''}><span class="n">${v||''}</span>
             <div class="ic">${a.ic}</div><div class="lb">${a.lb}</div></button>`}).join('')}</div>
@@ -2114,8 +2120,9 @@ function bindDay(){
     if(h!=null&&!odd) x.sleepH=h; else delete x.sleepH;   // пара распалась — итог не оставляем
     const txt=odd?'проверьте время':x.sleepH!=null?fmtH(x.sleepH):'—';
     $('#shOut').textContent=txt;
-    $('#sleepTot').textContent=x.sleepH!=null?txt:'';
     save();
+    /* кружок «Режим сна» в заголовке: save() уже пересчитал x.sleepreg */
+    $('#sleepTot').hidden=!x.sleepreg;
   };
   $('#bd').onchange=sleepIn; $('#rs').onchange=sleepIn;
   $('#bd').onblur=()=>rDay(); $('#rs').onblur=()=>rDay();
@@ -2512,7 +2519,7 @@ const todoFields=x=>`<div id="tdF">
   <div class="chips" id="tdRem" style="margin-bottom:12px">${TODO_REM.map(([m,n])=>`<button type="button" class="chip${(x.rem||[]).includes(m)?' on':''}" data-m="${m}">${n}</button>`).join('')}</div>
   <label class="fld" style="margin-bottom:12px"><span>Плитка дня при выполнении</span><select id="tdTile">
     <option value="">— без плитки (только строка в дневник дня)</option>
-    ${ACT_GROUPS.map(gr=>`<optgroup label="${esc(gr.g)}">${gr.items.filter(a=>!a.w0).map(a=>`<option value="${a.k}"${a.k===x.tile?' selected':''}>${a.ic} ${esc(a.lb)}</option>`).join('')}</optgroup>`).join('')}
+    ${ACT_GROUPS.map(gr=>`<optgroup label="${esc(gr.g)}">${gr.items.filter(a=>!a.w0&&!a.auto).map(a=>`<option value="${a.k}"${a.k===x.tile?' selected':''}>${a.ic} ${esc(a.lb)}</option>`).join('')}</optgroup>`).join('')}
     <option value="sport"${x.tile==='sport'?' selected':''}>🏋️ Спорт</option>
   </select></label>
   <label class="fld" style="margin-bottom:16px"><span>Повтор</span><select id="tdRep">${TODO_REP.map(([k,n])=>`<option value="${k}"${(x.rep||'')===k?' selected':''}>${n}</option>`).join('')}</select></label>
