@@ -4,7 +4,7 @@
    нет совсем — открывается последняя сохранённая копия. Данные дневника
    здесь не хранятся и не проходят: они в localStorage и на Google Диске.
    Чужие адреса (Google, Gemini, DeepSeek, сервер браслета) не трогаем. */
-const CACHE = 'dnevnik-v10';
+const CACHE = 'dnevnik-v11';
 const SCOPE = self.registration.scope;               // …/dnevnik/
 const PAGE = SCOPE;                                   // ключ кэша для страницы
 const STATIC = ['manifest.webmanifest', 'icon-192.png', 'icon-512.png',

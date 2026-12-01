@@ -2421,7 +2421,7 @@ function hgPane(med){
    Напоминания и утреннюю сводку шлёт сервер (todo_remind.py в Telegram),
    приложение их не показывает. */
 const TODO='todo';
-const TODO_REM=[[1440,'за сутки'],[120,'за 2 часа'],[60,'за час'],[30,'за 30 мин'],[0,'в момент']];
+const TODO_REM=[[4320,'за 3 дня'],[1440,'за сутки'],[120,'за 2 часа'],[60,'за час'],[30,'за 30 мин'],[0,'в момент']];
 const TODO_REP=[['','Без повтора'],['day','Каждый день'],['week','Каждую неделю'],['month','Каждый месяц'],['half','Раз в полгода'],['year','Раз в год']];
 const todoTile=k=>k?ACTS.find(a=>a.k===k):null;
 const todoLine=x=>{const a=todoTile(x.tile);return `${a?a.ic:'✅'} ${String(x.text).trim()}`};
