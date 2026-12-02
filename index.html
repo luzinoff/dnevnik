@@ -279,6 +279,10 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;heigh
 .shift-days i.head{color:var(--ink-3);font-size:9.5px}
 .shift-days i.work{background:color-mix(in srgb,var(--accent) 30%,var(--surface-2));color:var(--ink)}
 .shift-days i.off{background:color-mix(in srgb,var(--line) 45%,var(--surface-2))}
+.shift-days i.vac,.shift-legend i.vac{background:color-mix(in srgb,#f2a93b 45%,var(--surface-2));color:var(--ink)}
+.wbadge.vac{background:color-mix(in srgb,#f2a93b 16%,var(--surface));border-color:color-mix(in srgb,#f2a93b 50%,transparent);font-weight:600}
+.vac-row{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line-soft)}
+.vac-row .vd{flex:1;min-width:0}
 .shift-days i.manual{outline:1.5px solid var(--accent-2);outline-offset:-1px}
 /* Сегодня — жирное число и точка под ним, а не рамка: рамкой отмечены ручные
    дни (подработки), и сегодняшний день путался с ними (19.11.2026). */
@@ -919,10 +923,16 @@ const daysBetween=(a,b)=>{
 };
 /* по графику, без учёта ручных правок */
 const shiftWork=d=>{const c=shiftCfg();if(!c)return false;const L=+c.len;return ((daysBetween(c.from,d)%L)+L)%L<+c.work};
-/* итог с учётом ручной пометки */
+/* Отпуска (02.12.2026): DB.vacations = [{id, from, to, type}] — даты включительно.
+   День отпуска — выходной поверх графика; ручная отметка дня сильнее отпуска. */
+const vacList=()=>(Array.isArray(DB.vacations)?DB.vacations:[]).filter(v=>v&&isDate(v.from)&&isDate(v.to)&&v.from<=v.to);
+const vacOf=d=>vacList().find(v=>v.from<=d&&d<=v.to)||null;
+const vacDays=v=>daysBetween(v.from,v.to)+1;
+/* итог с учётом ручной пометки и отпуска */
 const isWork=d=>{
   const x=DB.days[d];
   if(x&&x.work!=null) return !!x.work;
+  if(vacOf(d)) return false;
   return shiftWork(d);
 };
 /* правил ли пользователь этот день руками */
@@ -1945,7 +1955,8 @@ function bandLine(x){
   return `<div class="small muted" style="margin-top:9px">⌚ ${p.join(' · ')}</div>`;
 }
 function workBadge(d){
-  const w=isWork(d), man=workManual(d);
+  const w=isWork(d), man=workManual(d), vac=!w&&!man&&vacOf(d);
+  if(vac) return `<button class="wbadge vac" id="wkBtn" title="Отпуск ${fmtD(vac.from)} — ${fmtD(vac.to)}. Нажмите, чтобы отметить рабочим; удержание — график и отпуска">🏖️<span class="lb">Отп</span></button>`;
   return `<button class="wbadge ${w?'work':''}${man?' man':''}" id="wkBtn"
     title="${w?'Рабочий':'Выходной'} — ${man?'проставлено вручную, удержание вернёт к графику':shiftCfg()?'по графику '+shiftName()+', удержание — настроить график':'графика нет, удержание — настроить'}. Нажмите, чтобы переключить">
     ${w?'💼':'🌿'}<span class="lb">${w?'Раб':'Вых'}</span></button>`;
@@ -2004,15 +2015,15 @@ function bindDay(){
   const wb=$('#wkBtn'); let wHeld=false, wT=null;
   wb.onclick=()=>{
     if(wHeld){wHeld=false;return}
-    const v=!isWork(cur);
-    if(v===shiftWork(cur)) delete x.work; else x.work=v?1:0;
+    const v=!isWork(cur), def=vacOf(cur)?false:shiftWork(cur);
+    if(v===def) delete x.work; else x.work=v?1:0;
     save(); rDay();
   };
   wb.addEventListener('pointerdown',()=>{
     clearTimeout(wT); wHeld=false;
     wT=setTimeout(()=>{
       wHeld=true; if(navigator.vibrate)navigator.vibrate(15);
-      if(!workManual(cur)){shiftSheet();return}
+      if(!workManual(cur)){shiftCalendarSheet();return}
       delete x.work; save(); rDay(); toast('Вернул по графику');
     },450);
   });
@@ -2615,8 +2626,30 @@ function shiftCalendarSheet(){
     </div>
     ${shiftCfg()?'':'<div class="small muted" style="margin-bottom:10px">График не задан — отмечены только дни, переключённые вручную.</div>'}
     <div id="shiftPreview">${shiftCalendarHtml(y)}</div>
-    <div class="row" style="margin-top:14px"><button class="btn" id="shiftCfgBtn">⚙️ Настроить</button><span class="spacer"></span><button class="btn primary" data-close>Закрыть</button></div>`);
+    <h3 style="margin:16px 0 4px">🏖️ Отпуска</h3>
+    <div id="vacList">${vacListHtml()}</div>
+    <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
+      <label class="bt-col" style="flex:1;min-width:120px"><span class="bt-lb">С</span><input type="date" id="vacF"></label>
+      <label class="bt-col" style="flex:1;min-width:120px"><span class="bt-lb">По</span><input type="date" id="vacT"></label>
+      <button class="btn" id="vacAdd" style="align-self:end">+ Отпуск</button></div>
+    <div class="row" style="margin-top:14px"><button class="btn" id="shiftCfgBtn">⚙️ Настроить график</button><span class="spacer"></span><button class="btn primary" data-close>Закрыть</button></div>`);
   $('#shiftCfgBtn').onclick=shiftSheet;
+  const vacRedraw=()=>{$('#vacList').innerHTML=vacListHtml();preview.innerHTML=shiftCalendarHtml(+input.value||y);vacBind()};
+  const vacBind=()=>$$('#vacList [data-vdel]').forEach(b=>b.onclick=()=>{
+    const v=vacList().find(z=>z.id===b.dataset.vdel); if(!v) return;
+    if(!confirm(`Удалить отпуск ${fmtD(v.from)} — ${fmtD(v.to)}?`)) return;
+    DB.vacations=DB.vacations.filter(z=>z.id!==v.id); save(); vacRedraw(); render();
+  });
+  $('#vacAdd').onclick=()=>{
+    const f=$('#vacF').value, t=$('#vacT').value||$('#vacF').value;
+    if(!isDate(f)||!isDate(t)) return toast('Укажите даты отпуска');
+    if(t<f) return toast('Дата «по» раньше даты «с»');
+    if(vacList().some(v=>v.from<=t&&f<=v.to)) return toast('Пересекается с уже записанным отпуском');
+    DB.vacations=[...(Array.isArray(DB.vacations)?DB.vacations:[]),{id:uid(),from:f,to:t,type:'Основной'}];
+    $('#vacF').value=''; $('#vacT').value=''; save(); vacRedraw(); render();
+    toast('Отпуск добавлен: '+vacDays({from:f,to:t})+' дн.');
+  };
+  vacBind();
   const input=$('#shiftYear'), preview=$('#shiftPreview');
   const draw=n=>{
     n=clamp(Math.round(+n||y),2000,2100); input.value=n;
@@ -2625,6 +2658,13 @@ function shiftCalendarSheet(){
   input.oninput=e=>draw(e.target.value);
   $('#shiftPrev').onclick=()=>draw(+input.value-1);
   $('#shiftNext').onclick=()=>draw(+input.value+1);
+}
+/* список отпусков в окне календаря: ближайшие и будущие сверху, прошедшие — приглушённо */
+function vacListHtml(){
+  const L=[...vacList()].sort((a,b)=>a.from.localeCompare(b.from)), T=today();
+  if(!L.length) return '<div class="small muted">Пока нет. Добавьте даты ниже.</div>';
+  const yr=d=>d.slice(0,4)!==T.slice(0,4)?' '+d.slice(0,4):'';
+  return L.map(v=>`<div class="vac-row"${v.to<T?' style="opacity:.55"':''}><span class="vd">${fmtD(v.from)}${yr(v.from)} — ${fmtD(v.to)}${yr(v.to)} · <b>${vacDays(v)} дн.</b>${v.from<=T&&T<=v.to?' · сейчас':''}</span><button class="btn sm" data-vdel="${esc(v.id)}" title="Удалить">✕</button></div>`).join('');
 }
 function shiftCalendarHtml(year){
   const months=[];
@@ -2637,13 +2677,13 @@ function shiftCalendarHtml(year){
     for(let i=0;i<(d.getDay()+6)%7;i++) cells.push('<i></i>');
     for(let day=1;day<=count;day++){
       const key=`${year}-${pad(m+1)}-${pad(day)}`;
-      const manual=DB.days[key]?.work!=null;
-      cells.push(`<i class="${isWork(key)?'work':'off'}${manual?' manual':''}${key===today()?' today':''}" title="${fmtFull(key)} — ${isWork(key)?'рабочий':'выходной'}">${day}</i>`);
+      const manual=DB.days[key]?.work!=null, w=isWork(key), vac=!w&&vacOf(key);
+      cells.push(`<i class="${w?'work':vac?'vac':'off'}${manual?' manual':''}${key===today()?' today':''}" title="${fmtFull(key)} — ${w?'рабочий':vac?'отпуск':'выходной'}">${day}</i>`);
     }
     months.push(`<div class="shift-month"><h4>${MON_NOM[m]}</h4><div class="shift-days"><i class="head">пн</i><i class="head">вт</i><i class="head">ср</i><i class="head">чт</i><i class="head">пт</i><i class="head">сб</i><i class="head">вс</i>${cells.join('')}</div></div>`);
   }
   return `<div class="shift-year"><div class="shift-months">${months.join('')}</div>
-    <div class="shift-legend small muted"><i class="work"></i><span>рабочие</span><i class="off"></i><span>выходные</span><i style="outline:1.5px solid var(--accent-2);outline-offset:-1px"></i><span>ручная отметка</span><b style="font-weight:800;color:var(--ink)">${+today().slice(8)}</b><span>сегодня</span></div></div>`;
+    <div class="shift-legend small muted"><i class="work"></i><span>рабочие</span><i class="off"></i><span>выходные</span><i class="vac"></i><span>отпуск</span><i style="outline:1.5px solid var(--accent-2);outline-offset:-1px"></i><span>ручная отметка</span><b style="font-weight:800;color:var(--ink)">${+today().slice(8)}</b><span>сегодня</span></div></div>`;
 }
 function lifeSummaryText(key){
   DB.lifeSummaries=DB.lifeSummaries||{};
