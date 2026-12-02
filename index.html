@@ -972,7 +972,7 @@ const ACT_GROUPS=[
    /* добавлено 01.12.2026 (привычка из целей): ставится сама по «Лёг»/«Встал», нажатием не меняется */
    /* hide: с 01.12.2026 (вечер) плиткой не показывается — вместо неё кружок «1»
       в заголовке «Тело и сон»; в балл, ИИ и статистику идёт как обычная активность */
-   {k:'sleepreg', ic:'😴', lb:'Режим сна', auto:true, hide:true, hint:'ставится сам: лёг до 00:30 и встал до 8:00'},
+   {k:'sleepreg', ic:'😴', lb:'Режим сна', auto:true, hide:true, hint:'ставится сам по «Лёг» и «Встал»; пороги — удержание заголовка «Тело и сон»'},
    {k:'post',  ic:'📣', lb:'Посты'}]}
 ];
 const ACTS=[{k:'sport', ic:'🏋️', lb:'Спорт'}, ...ACT_GROUPS.flatMap(g=>g.items)];
@@ -1354,24 +1354,31 @@ function day(d=cur){
 /* перед записью: черновик с содержимым — в базу, опустевшие дни — вон
    (опустевший текущий день остаётся черновиком, чтобы ссылки на него
    в открытом экране продолжали работать) */
-/* «Режим сна» (плитка sleepreg) — автоотметка: лёг до 00:30 (вечером с 18:00
-   или ночью до 00:30) и встал с 04:00 до 08:00. Пересчитывается при каждом
-   save() для дней начиная с SLEEPREG_FROM, поэтому ловит и ручной ввод, и
-   данные браслета, и снимает отметку, если время поправили. Прошлые дни
-   не пересчитываем: иначе задним числом поменялись бы баллы и календарь жизни. */
-const SLEEPREG_FROM='2026-12-01';
+/* «Режим сна» (плитка sleepreg) — автоотметка: лёг не позднее «Лечь до» (считая с 18:00 вечера)
+   и встал с 04:00 до «Встать до» включительно. Пороги и дата начала — в данных:
+   DB.sleepReg = {bed:'00:30', rise:'08:30', from:'ГГГГ-ММ-ДД'}; нет настройки — режим не считается.
+   Окно настройки — удержание заголовка «Тело и сон» (02.12.2026, раньше пороги были вшиты в код).
+   Пересчитывается при каждом save() для дней начиная с from, поэтому ловит и ручной ввод, и
+   данные браслета, и снимает отметку, если время поправили. Дни до from не трогаем:
+   иначе задним числом поменялись бы баллы и календарь жизни. */
+const sleepRegCfg=()=>{const c=DB.sleepReg;return c&&mins(c.bed)!=null&&mins(c.rise)!=null&&isDate(c.from)?c:null};
+const sleepRegTxt=()=>{const c=sleepRegCfg();return c?`лёг до ${c.bed} и встал до ${c.rise}`:'пороги не заданы'};
+/* время отхода ко сну на шкале «от 18:00»: 23:50 → 1430, 00:20 → 1460 */
+const bedOff=m=>m<18*60?m+1440:m;
 function sleepRegOk(x){
+  const c=sleepRegCfg(); if(!c) return false;
   const b=mins(x.bed), r=mins(x.rise);
   if(b==null||r==null) return false;
-  return (b>=18*60||b<30) && r>=4*60 && r<8*60;
+  return bedOff(b)<=bedOff(mins(c.bed)) && r>=4*60 && r<=mins(c.rise);
 }
 function applySleepReg(){
+  const c=sleepRegCfg(); if(!c){for(const k in DB.days){const x=DB.days[k];if(x&&typeof x==='object')delete x.sleepreg}return}
   for(const k in DB.days){
-    if(k<SLEEPREG_FROM) continue;
+    if(k<c.from) continue;
     const x=DB.days[k]; if(!x||typeof x!=='object') continue;
     if(sleepRegOk(x)) x.sleepreg=1; else delete x.sleepreg;
   }
-  const {d,x}=dayDraft; if(d&&x&&d>=SLEEPREG_FROM){ if(sleepRegOk(x)) x.sleepreg=1; else delete x.sleepreg }
+  const {d,x}=dayDraft; if(d&&x&&d>=c.from){ if(sleepRegOk(x)) x.sleepreg=1; else delete x.sleepreg }
 }
 function tidyDays(){
   applySleepReg();
@@ -1738,6 +1745,22 @@ const EXS=[['Растяжка',''],['Кардио',''],['Подтягивани�
            ['Отжимания',''],['Бицепс',''],['Приседания',''],['Пресс',''],
            ['Плавание / закаливание',''],['Загорание',''],['Прочее','']];
 
+/* ---------- Пороги «Режима сна» (02.12.2026) ---------- */
+function sleepRegSheet(){
+  const c=sleepRegCfg()||{bed:'00:30',rise:'08:00',from:today()};
+  openSheet(`<h2>😴 Режим сна</h2>
+    <div class="small muted" style="margin-bottom:12px">Кружок «1» у заголовка «Тело и сон» ставится сам, если лёг и встал не позднее этого времени. Пересчитываются дни с ${esc(fmtD(c.from))}.</div>
+    <div class="row" style="gap:10px;margin-bottom:12px">
+      <label class="bt-col" style="flex:1"><span class="bt-lb">Лечь до</span><input type="time" id="srB" value="${esc(c.bed)}"></label>
+      <label class="bt-col" style="flex:1"><span class="bt-lb">Встать до</span><input type="time" id="srR" value="${esc(c.rise)}"></label></div>
+    <div class="row"><button class="btn" id="srOff">Не считать</button><span class="spacer"></span><button class="btn" data-close>Отмена</button><button class="btn primary" id="srOk">Сохранить</button></div>`);
+  $('#srOff').onclick=()=>{delete DB.sleepReg;save();closeSheet();render();toast('«Режим сна» не считается')};
+  $('#srOk').onclick=()=>{
+    const b=$('#srB').value, r=$('#srR').value;
+    if(mins(b)==null||mins(r)==null) return toast('Укажите оба времени');
+    DB.sleepReg={bed:b,rise:r,from:c.from}; save(); closeSheet(); render(); toast('Режим сна: лечь до '+b+', встать до '+r);
+  };
+}
 /* ---------- Настройка сменного графика (02.12.2026) ---------- */
 function shiftSheet(){
   const c=shiftCfg()||{from:cur,len:4,work:2};
@@ -1834,7 +1857,7 @@ function rDay(){
   $('#v-day').innerHTML=`
 
   <div class="card">
-    <h2>😴 Тело и сон <span class="sr-n" id="sleepTot" title="Режим сна соблюдён: лёг до 00:30 и встал до 8:00 — +1 к баллу"${x.sleepreg?'':' hidden'}>1</span></h2>
+    <h2 id="sleepH2">😴 Тело и сон <span class="sr-n" id="sleepTot" title="Режим сна соблюдён: ${esc(sleepRegTxt())} — +1 к баллу"${x.sleepreg?'':' hidden'}>1</span></h2>
     <div class="body-top">
       <div class="bt-col fix"><span class="bt-lb">Оценка сна</span>
         <div class="rate" id="sq">${[1,2,3,4,5].map(i=>`<button data-v="${i}" class="${x.slept===i?'on':''}">${i}</button>`).join('')}</div></div>
@@ -2019,6 +2042,11 @@ function bindDay(){
     $('#sleepTot').hidden=!x.sleepreg;
   };
   $('#bd').onchange=sleepIn; $('#rs').onchange=sleepIn;
+  /* удержание заголовка «Тело и сон» — пороги «Режима сна» (02.12.2026) */
+  {const h2=$('#sleepH2'); let t=null;
+   if(h2){h2.addEventListener('pointerdown',()=>{clearTimeout(t);t=setTimeout(()=>{if(navigator.vibrate)navigator.vibrate(15);sleepRegSheet()},500)});
+     ['pointerup','pointerleave','pointercancel'].forEach(e=>h2.addEventListener(e,()=>clearTimeout(t)));
+     h2.addEventListener('contextmenu',e=>e.preventDefault())}}
   $('#bd').onblur=()=>rDay(); $('#rs').onblur=()=>rDay();
   $$('.sp').forEach(b=>b.onclick=()=>{
     x.supp=x.supp||[]; const nm=b.dataset.n;
@@ -2052,8 +2080,9 @@ function bindDay(){
     const v=n.value.trim(); v?x.note=v:delete x.note}};
   const bump=(k,dir)=>{
     const ak=ACTS.find(t=>t.k===k);
-    if(ak&&ak.auto){ toast(cur<SLEEPREG_FROM?'«Режим сна» считается с 1 декабря 2026'
-      :'Ставится сам: лёг до 00:30 и встал до 8:00. Поправьте «Лёг» и «Встал»'); return 'auto' }
+    if(ak&&ak.auto){ const c=sleepRegCfg(); toast(!c?'«Режим сна»: задайте пороги — удержание заголовка «Тело и сон»'
+      :cur<c.from?'«Режим сна» считается с '+fmtD(c.from)
+      :'Ставится сам: '+sleepRegTxt()+'. Поправьте «Лёг» и «Встал»'); return 'auto' }
     flushNote();
     x[k]=clamp((+x[k]||0)+dir,0,3); if(!x[k])delete x[k];
     save(); rDay();
