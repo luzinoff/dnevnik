@@ -260,7 +260,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;heigh
 .life-month.lm4{background:var(--accent);color:#fff}
 .life-month.lm4 .lm-n{color:color-mix(in srgb,#fff 78%,transparent)}
 .life-month.now{outline:2px solid var(--accent-2);outline-offset:1px}
-/* Годовой календарь смен 2/2. Цветом отмечены рабочие и выходные дни,
+/* Годовой календарь смен. Цветом отмечены рабочие и выходные дни,
    а ручные исключения помечаются отдельной рамкой. */
 .shift-year-control{display:flex;align-items:end;gap:8px;margin-bottom:10px}
 .shift-year-control .fld{flex:1;min-width:0}
@@ -820,25 +820,15 @@ function luzBackupSheet(getTok,app,fname,hint){
    слова. Пустая привязка — подбирается по названию цели (HG_RULES), так что старые
    планы и перенесённые цели работают без ручной настройки. */
 const HG_KINDS=['Анализ','Исследование','Лечение','Донация','Операция','Врач','Другое'];
-const HG_RULES=[
-  [/^\s*узнать|^\s*спросить|^\s*выяснить/i,'Другое',''],
-  [/контроль эрадикац|дыхательн[а-я]* тест|антиген h/i,'Анализ','pylori, хеликоб'],
-  [/ферритин/i,'Анализ','ферритин'],
-  [/тестостерон|половы[ех] гормон/i,'Анализ','тестостерон, ЛГ, ФСГ, ГСПГ, эстрадиол, пролактин'],
-  [/зппп|инфекци[ия] передающ/i,'Анализ','хламид, гонор, трихомон, микоплазм, уреаплазм, сифил, ВИЧ, андрофлор, патоген'],
-  [/аллерг|непереносим/i,'Анализ','IgE, аллерг'],
-  [/генетич/i,'Анализ','генет'],
-  [/хеликоб|pylori/i,'Лечение','pylori, хеликоб'],
-  [/фгдс|гастроскоп|эгдс/i,'Исследование','ФГДС, гастроскоп, ЭГДС'],
-  [/мрт.*шей|шей.*мрт/i,'Исследование','МРТ+шей'],
-  [/мрт.*поясн|поясн.*мрт/i,'Исследование','МРТ+поясн'],
-  [/узи.*мочепол|мочепол.*узи/i,'Исследование','УЗИ+почк, УЗИ+простат, УЗИ+мочев, УЗИ+мошон'],
-  [/фвд|спирометр/i,'Исследование','ФВД, спиро'],
-  [/донор|донац|сдать кровь|плазм/i,'Донация',''],
-  [/диспансериз|профосмотр|медосмотр/i,'Врач','диспансер, профосмотр, медосмотр'],
-  [/перегородк/i,'Операция','перегород, септопласт'],
-  [/ушн|уши|серн[а-я]* проб/i,'Врач','ушн, серн, оторинолар, сурдолог']];
-function hgRule(title){const t=String(title||'');for(const[re,k,m]of HG_RULES)if(re.test(t))return{kind:k,match:m};return{kind:'Другое',match:''}}
+/* Правила подбора привязки по названию цели — в данных (DB.hgRules: [[регэксп, флаги, вид, привязка], …]).
+   С 02.12.2026 в коде их нет: у нового человека список пуст, цель без привязки — вид «Другое». */
+let hgRulesSrc=null, HG_RULES=[];
+function hgRulesSync(){
+  const R=Array.isArray(DB.hgRules)?DB.hgRules:[]; if(R===hgRulesSrc) return;
+  hgRulesSrc=R; HG_RULES=[];
+  for(const r of R){try{HG_RULES.push([new RegExp(r[0],r[1]||''),r[2],r[3]||''])}catch(e){}}
+}
+function hgRule(title){const t=String(title||'');hgRulesSync();for(const[re,k,m]of HG_RULES)if(re.test(t))return{kind:k,match:m};return{kind:'Другое',match:''}}
 /* вид и привязка плана: свои, если заданы, иначе — по названию */
 function hgLink(p){const r=hgRule(p&&p.title);return{kind:HG_KINDS.includes(p&&p.kind)?p.kind:r.kind,match:String(p&&p.match!=null&&p.match!==''?p.match:r.match)}}
 function hgTest(text,match){const s=String(text||'').toLowerCase();
@@ -911,13 +901,16 @@ const hoursBetween=(bed,rise)=>{
   return Math.round(d/60*100)/100;
 };
 
-/* ---- сменный график 2/2 ----
-   Якорь: 3 сентября 2026 — первый из двух рабочих, 5 и 6 выходные.
-   Цикл четырёхдневный, поэтому день считается на лету от якоря: ничего
-   не хранится, файл не растёт, история назад считается той же формулой.
+/* ---- сменный график ----
+   Настраивается в данных: DB.shift = {from:'ГГГГ-ММ-ДД' — первый рабочий день цикла,
+   len — длина цикла в днях, work — сколько из них рабочих}; 2/2 — это len 4, work 2.
+   Нет графика — все дни выходные, рабочие отмечаются вручную. День считается на лету
+   от якоря: ничего не хранится, история назад считается той же формулой.
    Ручная правка перекрывает расчёт и живёт в дне как поле work:
-   1 — рабочий, 0 — выходной, отсутствует — как по графику. */
-const SHIFT_ANCHOR='2026-09-03', SHIFT_LEN=4, SHIFT_WORK=2;
+   1 — рабочий, 0 — выходной, отсутствует — как по графику.
+   С 02.12.2026 график не вшит в код: удержание кнопки «Раб/Вых» открывает настройку. */
+const shiftCfg=()=>{const c=DB.shift;return c&&isDate(c.from)&&+c.len>0&&+c.work>0&&+c.work<+c.len?c:null};
+const shiftName=()=>{const c=shiftCfg();return c?`${c.work}/${c.len-c.work}`:''};
 const DAYMS=86400000;
 /* Разница в днях. Считаем по UTC-полудню: летнее время не сдвинет результат. */
 const daysBetween=(a,b)=>{
@@ -925,7 +918,7 @@ const daysBetween=(a,b)=>{
   return Math.round((u(b)-u(a))/DAYMS);
 };
 /* по графику, без учёта ручных правок */
-const shiftWork=d=>((daysBetween(SHIFT_ANCHOR,d)%SHIFT_LEN)+SHIFT_LEN)%SHIFT_LEN<SHIFT_WORK;
+const shiftWork=d=>{const c=shiftCfg();if(!c)return false;const L=+c.len;return ((daysBetween(c.from,d)%L)+L)%L<+c.work};
 /* итог с учётом ручной пометки */
 const isWork=d=>{
   const x=DB.days[d];
@@ -984,23 +977,6 @@ const ACT_GROUPS=[
 ];
 const ACTS=[{k:'sport', ic:'🏋️', lb:'Спорт'}, ...ACT_GROUPS.flatMap(g=>g.items)];
 
-/* ---- разбор старого поля sex ----
-   В таблице это была свободная пометка: «+», «++», «1» — было; «-» — не было;
-   «р», «Р», «руч», «Лр» — рукой; плюс отдельные буквы «м», «с», «Л», «др»,
-   смысл которых утрачен — считаем их за секс, как и любую непустую пометку.
-   Комбинации вида «+ р» и «руч Л» означают сразу и то и другое. */
-function parseSex(v){
-  const s=String(v??'').trim();
-  if(!s||s==='-') return {sexn:0,hand:0};
-  const low=s.toLowerCase();
-  /* «р» как отдельное слово или «руч» в любом месте; «др» не в счёт */
-  const hand=/(^|[^а-яё])(р|руч\w*)($|[^а-яё])/.test(low) || /(^|[^а-яё])л?р$/.test(low);
-  /* остаток строки без «ручных» кусков: если что-то осталось — был и секс */
-  const rest=low.replace(/руч\w*/g,'').replace(/(^|[^а-яё])р($|[^а-яё])/g,'$1$2').trim();
-  const plus=(s.match(/\+/g)||[]).length;
-  const sexn = plus ? Math.min(plus,3) : (rest?1:0);
-  return {sexn, hand:hand?1:0};
-}
 
 /* ---- переезд со старых кнопок на новые ----
    Английский был счётчиком 0–3, теперь три отдельные кнопки: 1 балл — Duolingo,
@@ -1040,15 +1016,6 @@ function migrateActs(){
     for(const x of Object.values(DB.days||{})) migrateEx(x);
     DB.actsV=ACTS_V; return;
   }
-  /* Версия 1 уже стёрла поле sex, а пометки «Руч» жили именно в нём.
-     Достаём исходные значения из вшитого seed — там данные нетронуты. */
-  let orig={};
-  if(DB.actsV===1){
-    try{
-      const el=$('#seed');
-      if(el&&el.textContent.trim()) orig=(JSON.parse(el.textContent).days)||{};
-    }catch(e){ console.warn('seed для sex недоступен',e) }
-  }
   for(const[d,x]of Object.entries(DB.days||{})){
     const e=+x.eng||0;
     if(e>=1) x.eng_duo=1;
@@ -1058,85 +1025,37 @@ function migrateActs(){
     const s=+x.social||0;
     if(s) x.friends=Math.min(s,3);
     delete x.social;
-    const raw = x.sex!=null ? x.sex : (orig[d]||{}).sex;
-    if(raw!=null){
-      const {sexn,hand}=parseSex(raw);
-      if(sexn) x.sexn=sexn; else delete x.sexn;
-      if(hand) x.hand=hand;
-    }
-    delete x.sex;
+    delete x.sex;   // старая свободная пометка из таблицы; разбор убран 02.12.2026
     migrateEx(x);
   }
   DB.actsV=ACTS_V;
 }
 /* объединение и переименование добавок: итоговое имя -> варианты из таблицы */
-const SUPP_MERGE={
-  'кофеин':['кофе','кофе x2'],
-  'магний':['магн','маний'],
-  'витамин d':['видд','видтд','вид'],
-  'омега-3':['омега'],
-  'цинк':[],
-  'тирозин':['тироз'],
-  'теанин':['l-теанин','тенин'],
-  'zma':[],
-  'ежовик':['ежов','еж'],
-  'витамин b':['витв'],
-  'железо':['желез'],
-  'тестобустер':['тестостерон','тесто','тестос','тестост','афро'],
-  'витамин a+e':['витае','виае','виаае','вите'],
-  'поливитамины':['поливит','мультивит','мульти','поли'],
-  'золофт':[],
-  'ноопепт':['нооп'],
-  'куркумин':['куркум'],
-  'обезболивающее':['обезбол','аспирин','ибупрофен','цитрамон','анальгин','парацетамол','ибу','парац'],
-  'витамин c':['витс','вит с'],
-  'силденафил':['силден','виагра'],
-  'ацикловир':['ацикл','ацикиловир','ацикло'],
-  'мельдоний':['мельдон','мельд'],
-  'коллаген':['коллаг','колл'],
-  'лютеин':[],
-  'пирацетам':['пирац'],
-  'проспекта':['проспект','просп'],
-  'фенотропил':['фенотроп'],
-  'clevermind':['клевер'],
-  'пробиотик':['пробио','проб','проби'],
-  'тонгкат али':['тонгкат'],
-  'alpha gpc':['альфа','gpc'],
-  'хондроитин':['хондро','хондр'],
-  'нанотропил':['нанотроп'],
-  'креатин':[],
-  'гинкго билоба':['гинкго'],
-  'антибиотик':['антибио','антиб'],
-  'cdp-холин':['cdp'],
-  'миорелаксант':['тизанидин','тиза','тизанид','миорелаксант','миорелакс','миорел'],
-  'мексидол':[],
-  'мильгамма':['мильгам','мильг'],
-  'кортексин':['кортекс'],
-  'ниацин':[], 'бетаина гидрохлорид':['бетаин'], 'зодак':[],
-  'каберголин':['кабер','каберлголин','каберлогин'],
-  '5-htp':['5нтр','5htp+магний','триптофан'],
-  'сорбент':['полисорб','альфасорб','энтерос','лекарства от отравления'],
-  'лизобакт':[], 'женьшень':[], 'кальций':[],
-  'флуконазол':['флуко'], 'терафлю':[], 'нистатин':[], 'хгч':[],
-  'энергетик':[], 'глицин':[], 'цистанхе':[]
-};
+/* Варианты написания добавок (итоговое имя -> сокращения и опечатки) живут в данных:
+   DB.suppAlias = {'магний':['магн'], …}. С 02.12.2026 в коде справочника нет —
+   приложение общее, у нового человека он пустой и наполняется его записями. */
+const suppAlias=()=>isObj(DB.suppAlias)?DB.suppAlias:{};
 /* удаляются из истории как мусорные записи */
-const SUPP_DROP=['сон'];
+const SUPP_DROP=[];
 /* нормализация: регистр, ё, латинские буквы-двойники, пробелы и дефисы */
 const LAT={a:'а',c:'с',e:'е',o:'о',p:'р',x:'х',y:'у',b:'в',h:'н',k:'к',m:'м',t:'т'};
 const suppKey=s=>String(s??'').toLowerCase().trim()
   .replace(/ё/g,'е')
   .replace(/[aceopxybhkmt]/g,c=>LAT[c])
   .replace(/[\s\-_.]+/g,'');
-const SUPP_CANON=(()=>{const m={};
-  for(const[k,v]of Object.entries(SUPP_MERGE)){m[suppKey(k)]=k;v.forEach(a=>m[suppKey(a)]=k)}
-  return m})();
-const SUPP_FULLK=Object.keys(SUPP_MERGE).map(n=>[suppKey(n),n]);
+/* словарь канонизации строится по DB.suppAlias и пересобирается, когда он сменился */
+let suppCanonSrc=null, SUPP_CANON={}, SUPP_FULLK=[];
+function suppCanonSync(){
+  const A=suppAlias(); if(A===suppCanonSrc) return;
+  suppCanonSrc=A; SUPP_CANON={};
+  for(const[k,v]of Object.entries(A)){SUPP_CANON[suppKey(k)]=k;(Array.isArray(v)?v:[]).forEach(a=>SUPP_CANON[suppKey(a)]=k)}
+  SUPP_FULLK=Object.keys(A).map(n=>[suppKey(n),n]);
+}
 
 const canonSupp=n=>{
   const t=String(n??'').trim();
   if(!t) return '';
-  const k=suppKey(t);
+  const k=suppKey(t); suppCanonSync();
   if(!k||SUPP_DROP.some(d=>suppKey(d)===k)) return '';
   if(SUPP_CANON[k]) return SUPP_CANON[k];
   /* обрубок: подтягиваем к полному названию, которое с него начинается.
@@ -1157,7 +1076,7 @@ const canonSupp=n=>{
   /* незнакомое название тоже с маленькой буквы — справочник ведём единообразно */
   return t.toLowerCase();
 };
-/* ревизия словаря: увеличить при правке SUPP_MERGE — пересчёт пройдёт заново */
+/* ревизия пересчёта справочника: увеличить при правке canonSupp — пересчёт пройдёт заново */
 const SUPP_V=12;
 /* Однократная правка часового пояса для времени сна, начиная с 25.04.2026. */
 const SLEEP_TZ_V=1;
@@ -1197,13 +1116,12 @@ const DEF_CFG={theme:'light',clientId:'',fileId:'',cloudSeen:'',everSignedIn:fal
   weights:ACT_W(), suppOrder:[], hidden:[]};
 
 /* sec — списки разделов целей и заметок, secDel — удалённые вручную ключи */
-const LIFE_BIRTH='1988-08-23';
 /* Краткие итоги по месяцам, начиная с января 2022. Ключи — YYYY-MM. */
 /* Итоги месяцев с 2 ноября 2026 живут только в данных (DB.lifeSummaries,
    облако, «Экспорт JSON»). Раньше они лежали здесь текстом; архив прежнего
    содержимого — файл «итоги-месяцев-2022-2026.json» в папке проекта. */
 const LIFE_SUMMARIES={};
-const BLANK=()=>({days:{},goals:[],notes:{},supps:[],sec:{},secDel:{},lifeBirth:LIFE_BIRTH,lifeSummaries:{},portfolio:[],updated:0});
+const BLANK=()=>({days:{},goals:[],notes:{},supps:[],sec:{},secDel:{},lifeSummaries:{},portfolio:[],updated:0});
 let DB=BLANK(), CFG={...DEF_CFG}, cur=today(), tab='day';
 let dq='', gfilter='', nsec='';
 /* Разделы можно переименовать, добавить и удалить, поэтому активный фильтр
@@ -1250,7 +1168,6 @@ function load(){
   try{raw=localStorage.getItem(LS)}catch(e){}
   if(raw){ try{DB=Object.assign(BLANK(),JSON.parse(raw));
     let need = DB.suppV!==SUPP_V || !(DB.actsV>=ACTS_V) || !(DB.goalsV>=GOALS_V) || !(DB.zhV>=ZH_V) || !(DB.secV>=SEC_V) || !(DB.sleepTzV>=SLEEP_TZ_V) || !(DB.booksV>=BOOKS_V);
-    if(DB.lifeBirth!==LIFE_BIRTH){DB.lifeBirth=LIFE_BIRTH;need=true}
     if(DB.suppV!==SUPP_V) migrateSupps();
     migrateSleepTZ(); migrateBooks();
     migrateActs(); migrateGoals();
@@ -1296,17 +1213,8 @@ function seedFromFile(){
     const el=$('#seed');
     if(!el||!el.textContent.trim()){ migrateSupps(); return } // опубликованная версия: данные придут из облака
     const s=JSON.parse(el.textContent);
-    /* В seed теперь лежит обычная выгрузка «Экспорт JSON» — там уже готовый
-       формат: плоский массив целей, справочник добавок объектами, разделы.
-       Первый, рукописный формат (suppDict и цели, разложенные по месяцам)
-       разбираем по-прежнему: такой файл мог остаться у кого-то на руках. */
-    if(Array.isArray(s.goals)){
-      DB=Object.assign(BLANK(),s);
-    }else{
-      DB.days=s.days||{}; DB.notes=s.notes||{}; DB.supps=(s.suppDict||[]).map(n=>({id:uid(),name:n,slot:'day'}));
-      DB.goals=flattenGoals(s.goals||{});
-    }
-    DB.lifeBirth=LIFE_BIRTH;
+    /* в seed — обычная выгрузка «Экспорт JSON» */
+    DB=Object.assign(BLANK(),s);
     if(DB.suppV!==SUPP_V) migrateSupps();
     migrateSleepTZ(); migrateBooks();
     migrateActs(); migrateGoals(); migrateZh(); migrateSections(); migrateClean();
@@ -1324,7 +1232,7 @@ function migrateSupps(force){
      При пересборке справочника не теряем её и одновременно канонизируем имя. */
   for(const s of DB.supps||[]){
     const n=canonSupp(s&&s.name);
-    const cat=SUPP_CATEGORIES?.find(c=>c.id===s?.category);
+    const cat=SUPP_CATEGORIES.find(c=>c.id===s?.category);
     if(n&&cat&&cat.id!=='unknown') customCat[n]=cat.id;
   }
   for(const d of Object.values(DB.days||{})){
@@ -1337,13 +1245,13 @@ function migrateSupps(force){
     }
     d.supp=seen;
   }
-  const names=new Set([...Object.keys(freq), ...Object.keys(SUPP_MERGE),
+  const names=new Set([...Object.keys(freq), ...Object.keys(suppAlias()),
     ...(DB.supps||[]).map(s=>canonSupp(s.name))].filter(Boolean));
   DB.supps=[...names].sort((a,b)=>(freq[b]||0)-(freq[a]||0)||a.localeCompare(b,'ru'))
     .map(n=>({id:uid(),name:n,slot:'day',n:freq[n]||0,
-      ...(!SUPP_CAT_BY_NAME?.has(n)&&customCat[n]?{category:customCat[n]}:{})}));
+      ...(customCat[n]?{category:customCat[n]}:{})}));
   /* всё, что не удалось привести к полному названию */
-  DB.suppUnknown=[...names].filter(n=>!SUPP_MERGE[n])
+  DB.suppUnknown=[...names].filter(n=>!suppAlias()[n]&&!customCat[n])
     .map(n=>({name:n,n:freq[n]||0})).sort((a,b)=>b.n-a.n);
   DB.suppV=SUPP_V;
 }
@@ -1362,17 +1270,6 @@ function unknownSheet(){
       <span class="spacer"></span><button class="btn primary" data-close>Закрыть</button></div>`);
   $('#uRe').onclick=()=>{migrateSupps(true);save();closeSheet();rDay();
     toast(`Готово: ${(DB.suppUnknown||[]).length} нераспознанных`)};
-}
-function flattenGoals(g){
-  const out=[];
-  const push=(list,scope)=>(list||[]).forEach(t=>out.push({id:uid(),text:t,scope,done:false,created:today()}));
-  Object.entries(g.month||{}).forEach(([k,v])=>{
-    if(/побед/i.test(k)) return;
-    push(v, /глобал/i.test(k)?'life' : /регуляр/i.test(k)?'regular' : 'month');
-  });
-  Object.entries(g.year||{}).forEach(([k,v])=>{ if(/сильн/i.test(k))return; push(v,'year'); });
-  Object.entries(g.phuket||{}).forEach(([k,v])=>push(v,'phuket'));
-  return out;
 }
 /* ---- разбор «Глобальных» на разделы ----
    Список был одной простыней с заголовками-строками вида «Бизнес:».
@@ -1686,7 +1583,6 @@ function loadBase(){try{const s=localStorage.getItem(LSB);return s?JSON.parse(s)
 function saveBase(s){try{localStorage.setItem(LSB,s)}catch(e){try{localStorage.removeItem(LSB)}catch(_){}}}
 /* все миграции разом — для облачной копии, пришедшей от старой версии */
 function runMigrations(){
-  DB.lifeBirth=LIFE_BIRTH;
   if(DB.suppV!==SUPP_V) migrateSupps();
   migrateSleepTZ(); migrateBooks();
   migrateActs(); migrateGoals(); migrateZh(); migrateSections(); migrateClean();
@@ -1842,6 +1738,23 @@ const EXS=[['Растяжка',''],['Кардио',''],['Подтягивани�
            ['Отжимания',''],['Бицепс',''],['Приседания',''],['Пресс',''],
            ['Плавание / закаливание',''],['Загорание',''],['Прочее','']];
 
+/* ---------- Настройка сменного графика (02.12.2026) ---------- */
+function shiftSheet(){
+  const c=shiftCfg()||{from:cur,len:4,work:2};
+  openSheet(`<h2>Сменный график</h2>
+    <div class="small muted" style="margin-bottom:12px">Например, 2/2: два рабочих дня, два выходных. Отдельный день всегда можно переключить нажатием на «Раб/Вых».</div>
+    <label class="bt-col" style="margin-bottom:10px"><span class="bt-lb">Первый рабочий день цикла</span><input type="date" id="shF" value="${esc(c.from)}"></label>
+    <div class="row" style="gap:10px;margin-bottom:12px">
+      <label class="bt-col" style="flex:1"><span class="bt-lb">Рабочих дней</span><input type="number" id="shW" min="1" max="30" value="${+c.work}"></label>
+      <label class="bt-col" style="flex:1"><span class="bt-lb">Выходных</span><input type="number" id="shO" min="1" max="30" value="${+c.len-+c.work}"></label></div>
+    <div class="row"><button class="btn" id="shOff">Без графика</button><span class="spacer"></span><button class="btn" data-close>Отмена</button><button class="btn primary" id="shOk">Сохранить</button></div>`);
+  $('#shOff').onclick=()=>{delete DB.shift;save();closeSheet();render();toast('График выключен')};
+  $('#shOk').onclick=()=>{
+    const f=$('#shF').value, w=Math.round(+$('#shW').value), o=Math.round(+$('#shO').value);
+    if(!isDate(f)||!(w>=1)||!(o>=1)) return toast('Заполните дату и число дней');
+    DB.shift={from:f,len:w+o,work:w}; save(); closeSheet(); render(); toast('График '+w+'/'+o+' сохранён');
+  };
+}
 /* ---------- Срок пребывания (виза / безвиз по штампу) ----------
    Хранится только в DB.visa и синхронизируется, как остальное. Значений
    по умолчанию в коде нет (13.11.2026): код публичный, а страна и даты
@@ -2011,45 +1924,26 @@ function bandLine(x){
 function workBadge(d){
   const w=isWork(d), man=workManual(d);
   return `<button class="wbadge ${w?'work':''}${man?' man':''}" id="wkBtn"
-    title="${w?'Рабочий':'Выходной'} — ${man?'проставлено вручную, удержание вернёт к графику 2/2':'по графику 2/2'}. Нажмите, чтобы переключить">
+    title="${w?'Рабочий':'Выходной'} — ${man?'проставлено вручную, удержание вернёт к графику':shiftCfg()?'по графику '+shiftName()+', удержание — настроить график':'графика нет, удержание — настроить'}. Нажмите, чтобы переключить">
     ${w?'💼':'🌿'}<span class="lb">${w?'Раб':'Вых'}</span></button>`;
 }
+/* Категории — только подписи и цвета. К какой категории относится добавка,
+   хранится у неё в справочнике (DB.supps[].category), с 02.12.2026 — без вшитых списков. */
 const SUPP_CATEGORIES=[
-  {id:'brain',label:'🧠 Мозг, ноотропы и сон',color:'#6FA8DC',items:[
-    'ноопепт','фенотропил','пирацетам','alpha gpc','cdp-холин','гинкго билоба',
-    'clevermind','нанотропил','кортексин','мексидол','тирозин','теанин','глицин',
-    'проспекта','5-htp','золофт'
-  ]},
-  {id:'vitamins',label:'💊 Витамины, минералы и антиоксиданты',color:'#FFD966',items:[
-    'витамин d','витамин c','витамин b','витамин a+e','поливитамины','железо',
-    'цинк','кальций','ниацин','мильгамма','лютеин','магний','zma'
-  ]},
-  {id:'heart',label:'❤️ Сердце и сосуды',color:'#E06666',items:['омега-3','мельдоний']},
-  {id:'hormones',label:'💪 Гормоны и либидо',color:'#E69138',items:[
-    'тестобустер','тонгкат али','каберголин','хгч','силденафил'
-  ]},
-  {id:'joints',label:'🦴 Суставы и восстановление',color:'#93C47D',items:['коллаген','хондроитин']},
-  {id:'gut',label:'🦠 ЖКТ и пробиотики',color:'#A2C4C9',items:['пробиотик','сорбент','бетаина гидрохлорид']},
-  {id:'energy',label:'⚡ Энергия и спорт',color:'#F6B26B',items:['кофеин','креатин','энергетик']},
-  {id:'herbs',label:'🌿 Адаптогены и травы',color:'#B6D7A8',items:['ежовик','куркумин','цистанхе','женьшень']},
-  {id:'other',label:'💊 Прочее / лекарства',color:'#CCCCCC',items:[
-    'обезболивающее','миорелаксант','антибиотик','ацикловир','зодак','нистатин',
-    'флуконазол','терафлю','лизобакт'
-  ]},
-  {id:'unknown',label:'Прочие добавки',color:'#B7B7B7',items:[]}
+  {id:'brain',label:'🧠 Мозг, ноотропы и сон',color:'#6FA8DC'},
+  {id:'vitamins',label:'💊 Витамины, минералы и антиоксиданты',color:'#FFD966'},
+  {id:'heart',label:'❤️ Сердце и сосуды',color:'#E06666'},
+  {id:'hormones',label:'💪 Гормоны и либидо',color:'#E69138'},
+  {id:'joints',label:'🦴 Суставы и восстановление',color:'#93C47D'},
+  {id:'gut',label:'🦠 ЖКТ и пробиотики',color:'#A2C4C9'},
+  {id:'energy',label:'⚡ Энергия и спорт',color:'#F6B26B'},
+  {id:'herbs',label:'🌿 Адаптогены и травы',color:'#B6D7A8'},
+  {id:'other',label:'💊 Прочее / лекарства',color:'#CCCCCC'},
+  {id:'unknown',label:'Прочие добавки',color:'#B7B7B7'}
 ];
-const SUPP_CAT_BY_NAME=(()=>{
-  const m=new Map();
-  for(const cat of SUPP_CATEGORIES) for(const n of cat.items){
-    if(m.has(n)) throw new Error('Добавка в нескольких категориях: '+n);
-    m.set(n,cat);
-  }
-  return m;
-})();
 const SUPP_UNKNOWN_CATEGORY=SUPP_CATEGORIES.find(cat=>cat.id==='unknown');
 function suppCategory(n){
-  const key=canonSupp(n), known=SUPP_CAT_BY_NAME.get(key);
-  if(known) return known;
+  const key=canonSupp(n);
   const rec=(DB.supps||[]).find(s=>canonSupp(s.name)===key);
   return SUPP_CATEGORIES.find(cat=>cat.id===rec?.category)||SUPP_UNKNOWN_CATEGORY;
 }
@@ -2094,8 +1988,8 @@ function bindDay(){
   wb.addEventListener('pointerdown',()=>{
     clearTimeout(wT); wHeld=false;
     wT=setTimeout(()=>{
-      if(!workManual(cur)) return;
       wHeld=true; if(navigator.vibrate)navigator.vibrate(15);
+      if(!workManual(cur)){shiftSheet();return}
       delete x.work; save(); rDay(); toast('Вернул по графику');
     },450);
   });
@@ -2233,15 +2127,12 @@ function suppSheet(){
     b.classList.toggle('on'); save(); };
   $('#newSp').onclick=()=>{
     const v=canonSupp(f.value.trim()); if(!v)return toast('Введите название');
-    const known=SUPP_CAT_BY_NAME.get(v), chosen=$('#spCat').value;
-    if(known&&chosen!==known.id){
-      toast('Эта добавка уже относится к категории «'+known.label+'»');
-      return;
-    }
+    const chosen=$('#spCat').value;
     const rec=DB.supps.find(s=>s.name===v);
     if(rec){
-      if(!known) rec.category=chosen;
-    }else DB.supps.push({id:uid(),name:v,slot:'day',...(!known?{category:chosen}:{})});
+      if(!rec.category||rec.category==='unknown') rec.category=chosen;
+      else if(rec.category!==chosen){toast('Эта добавка уже относится к категории «'+suppCategory(v).label+'»');return}
+    }else DB.supps.push({id:uid(),name:v,slot:'day',category:chosen});
     x.supp=x.supp||[]; if(!x.supp.includes(v))x.supp.push(v);
     save(); closeSheet(); rDay();
   };
@@ -2284,12 +2175,11 @@ const hl=t=>esc(t).replace(/#([\wа-яёА-ЯЁ-]+)/g,'<span class="tag">#$1</sp
 /* ================= ЦЕЛИ ================= */
 /* Разделы целей и заметок можно переименовывать и добавлять свои,
    поэтому списки живут в данных. Ниже — только то, с чего начинали. */
-const SCOPES_DEF=[['todo','✅ Дела'],['month','Месяц'],['year','2026'],['phuket','Пхукет'],['regular','Регулярные'],
+const SCOPES_DEF=[['todo','✅ Дела'],['month','Месяц'],['year','Год'],['regular','Регулярные'],
   ['life','Глобальные'],['wish','100 хочу']];
 const NSEC_DEF=[['ideas','Идеи и инсайты'],
   ['wins','Победы'],['books','Книги'],['insights','Инсайты'],
-  ['biz','🚀 Проекты'],['self','Самооценка'],['grow','Изменения'],['talk','Общение'],
-  ['zh_list','Ж'],['free','Свои']];
+  ['biz','🚀 Проекты'],['free','Свои']];
 /* kind: 'goals' | 'notes'. Возвращает живой массив пар [ключ, название]. */
 function secs(kind){
   const def = kind==='goals'?SCOPES_DEF:NSEC_DEF;
@@ -2658,8 +2548,8 @@ function editGoal(id){
 }
 
 /* ================= КАЛЕНДАРЬ ЖИЗНИ ================= */
-/* Дата рождения зафиксирована владельцем файла в LIFE_BIRTH выше. Поля для
-   её редактирования нет: календарь начинается с января 2022 года. */
+/* Календарь начинается с января 2022 года. Дата рождения в расчётах не участвует
+   (в коде её больше нет с 02.12.2026: приложение — общий шаблон без личных данных). */
 /* Начало панели — всегда первое число календарного месяца. Это важно при
    переходе между месяцами: даты 29–31 числа не должны пропускать февраль. */
 const lifeMonthStart=(s,i)=>{
@@ -2677,8 +2567,8 @@ function rLife(){
   $('#v-life').innerHTML=visaHtml()+`
   <div class="card">
     <h2>🗓 Календарь жизни <span class="right">с 2022 года</span></h2>
-    <div class="small muted">Дата рождения: 23.08.1988. Каждая панель — один календарный месяц; число внутри — сумма баллов за дни этого месяца.</div>
-    <button class="btn sm" id="shiftOpen" style="margin-top:11px">📅 График 2/2</button>
+    <div class="small muted">Каждая панель — один календарный месяц; число внутри — сумма баллов за дни этого месяца.</div>
+    <button class="btn sm" id="shiftOpen" style="margin-top:11px">📅 График смен${shiftCfg()?' '+shiftName():''}</button>
   </div>
   ${lifeGrid()}`;
   $('#shiftOpen').onclick=shiftCalendarSheet;
@@ -2688,14 +2578,16 @@ function rLife(){
 }
 function shiftCalendarSheet(){
   const y=new Date().getFullYear();
-  openSheet(`<h2>График работы 2/2</h2>
+  openSheet(`<h2>График работы ${shiftName()||''}</h2>
     <div class="shift-year-control">
       <button class="btn sm nav" id="shiftPrev" title="Предыдущий год" aria-label="Предыдущий год">‹</button>
       <label class="fld"><span>Год</span><input type="number" id="shiftYear" min="2000" max="2100" step="1" value="${y}"></label>
       <button class="btn sm nav" id="shiftNext" title="Следующий год" aria-label="Следующий год">›</button>
     </div>
+    ${shiftCfg()?'':'<div class="small muted" style="margin-bottom:10px">График не задан — отмечены только дни, переключённые вручную.</div>'}
     <div id="shiftPreview">${shiftCalendarHtml(y)}</div>
-    <div class="row" style="margin-top:14px"><span class="spacer"></span><button class="btn primary" data-close>Закрыть</button></div>`);
+    <div class="row" style="margin-top:14px"><button class="btn" id="shiftCfgBtn">⚙️ Настроить</button><span class="spacer"></span><button class="btn primary" data-close>Закрыть</button></div>`);
+  $('#shiftCfgBtn').onclick=shiftSheet;
   const input=$('#shiftYear'), preview=$('#shiftPreview');
   const draw=n=>{
     n=clamp(Math.round(+n||y),2000,2100); input.value=n;
