@@ -410,7 +410,10 @@ input[type=text],input[type=number],input[type=date],input[type=time],input[type
 /* автоплитка: ставится сама, рамка пунктиром — нажатием не меняется */
 .act.auto{border-style:dashed;cursor:help}
 /* «Режим сна» — кружок «1» в заголовке «Тело и сон», как у плиток */
-.sr-n{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--accent);
+/* справа в заголовке: кружок «Режим сна» и ⚙ его настройки (06.12.2026) */
+.sr-box{margin-left:auto;display:flex;align-items:center;gap:6px}
+.sr-set{padding:2px 6px;font-size:15px;color:var(--ink-3)}
+.sr-n{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--accent);
   color:var(--surface);font-size:11.5px;font-weight:700;line-height:20px;text-align:center;cursor:help}
 .sr-n[hidden]{display:none}
 /* «Была тренировка» — такой же кружок со счётом, как у плиток (25.11.2026) */
@@ -982,7 +985,7 @@ const ACT_GROUPS=[
    /* добавлено 01.12.2026 (привычка из целей): ставится сама по «Лёг»/«Встал», нажатием не меняется */
    /* hide: с 01.12.2026 (вечер) плиткой не показывается — вместо неё кружок «1»
       в заголовке «Тело и сон»; в балл, ИИ и статистику идёт как обычная активность */
-   {k:'sleepreg', ic:'😴', lb:'Режим сна', auto:true, hide:true, hint:'ставится сам по «Лёг» и «Встал»; пороги — удержание заголовка «Тело и сон»'},
+   {k:'sleepreg', ic:'😴', lb:'Режим сна', auto:true, hide:true, hint:'ставится сам по «Лёг» и «Встал»; пороги — кнопка ⚙ в заголовке «Тело и сон»'},
    {k:'post',  ic:'📣', lb:'Посты'}]}
 ];
 const ACTS=[{k:'sport', ic:'🏋️', lb:'Спорт'}, ...ACT_GROUPS.flatMap(g=>g.items)];
@@ -1867,7 +1870,7 @@ function rDay(){
   $('#v-day').innerHTML=`
 
   <div class="card">
-    <h2 id="sleepH2">😴 Тело и сон <span class="sr-n" id="sleepTot" title="Режим сна соблюдён: ${esc(sleepRegTxt())} — +1 к баллу"${x.sleepreg?'':' hidden'}>1</span></h2>
+    <h2 id="sleepH2">😴 Тело и сон <span class="sr-box"><span class="sr-n" id="sleepTot" title="Режим сна соблюдён: ${esc(sleepRegTxt())} — +1 к баллу"${x.sleepreg?'':' hidden'}>1</span><button class="btn ghost sm sr-set" id="srSet" title="Режим сна: ${esc(sleepRegTxt())} — настроить" aria-label="Настроить режим сна">⚙</button></span></h2>
     <div class="body-top">
       <div class="bt-col fix"><span class="bt-lb">Оценка сна</span>
         <div class="rate" id="sq">${[1,2,3,4,5].map(i=>`<button data-v="${i}" class="${x.slept===i?'on':''}">${i}</button>`).join('')}</div></div>
@@ -2058,6 +2061,9 @@ function bindDay(){
    if(h2){h2.addEventListener('pointerdown',()=>{clearTimeout(t);t=setTimeout(()=>{if(navigator.vibrate)navigator.vibrate(15);sleepRegSheet()},500)});
      ['pointerup','pointerleave','pointercancel'].forEach(e=>h2.addEventListener(e,()=>clearTimeout(t)));
      h2.addEventListener('contextmenu',e=>e.preventDefault())}}
+  /* то же окно — кнопкой ⚙ и нажатием на кружок «1»: удержание никто не угадывал (06.12.2026) */
+  {const s=$('#srSet'); if(s) s.onclick=e=>{e.stopPropagation();sleepRegSheet()};
+   const n=$('#sleepTot'); if(n) n.onclick=()=>sleepRegSheet()}
   $('#bd').onblur=()=>rDay(); $('#rs').onblur=()=>rDay();
   $$('.sp').forEach(b=>b.onclick=()=>{
     x.supp=x.supp||[]; const nm=b.dataset.n;
@@ -2091,7 +2097,7 @@ function bindDay(){
     const v=n.value.trim(); v?x.note=v:delete x.note}};
   const bump=(k,dir)=>{
     const ak=ACTS.find(t=>t.k===k);
-    if(ak&&ak.auto){ const c=sleepRegCfg(); toast(!c?'«Режим сна»: задайте пороги — удержание заголовка «Тело и сон»'
+    if(ak&&ak.auto){ const c=sleepRegCfg(); toast(!c?'«Режим сна»: задайте пороги кнопкой ⚙ в заголовке «Тело и сон»'
       :cur<c.from?'«Режим сна» считается с '+fmtD(c.from)
       :'Ставится сам: '+sleepRegTxt()+'. Поправьте «Лёг» и «Встал»'); return 'auto' }
     flushNote();
