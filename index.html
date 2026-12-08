@@ -2138,7 +2138,7 @@ function actAsk(a,x){
   openSheet(`<h2>${a.ic} ${esc(a.lb)}</h2>
     <label class="bt-col"><span class="bt-lb">${esc(a.ask)}</span>
       <input type="text" id="aqT" placeholder="Коротко — допишется в «Дневник дня»" autocomplete="off"></label>
-    <div class="small muted" style="margin-top:6px">${AI_PRIV.includes(a.k)?'Эта строка в разборы ИИ не отправляется.':'Строка попадёт в запись дня и в разборы ИИ вместе с ней.'}</div>
+    <div class="small muted" style="margin-top:6px">${AI_DAYOK.includes(a.k)?'Эта строка уходит только в разбор дня, в неделю и месяц не отправляется.':AI_PRIV.includes(a.k)?'Эта строка в разборы ИИ не отправляется.':'Строка попадёт в запись дня и в разборы ИИ вместе с ней.'}</div>
     <div class="row" style="margin-top:14px;gap:8px"><button class="btn" data-close style="flex:1">Пропустить</button>
       <button class="btn primary" id="aqOk" style="flex:1">Записать</button></div>`);
   const inp=$('#aqT'); setTimeout(()=>inp.focus(),60);
@@ -4322,13 +4322,17 @@ const aiKeyNow=()=>aiKeyOf(aiProv()), aiModelNow=()=>aiModelOf(aiProv());
 /* Плитки «Отношений», которые в ИИ не уходят никогда: ни сама отметка,
    ни строка, дописанная в запись дня через вопрос плитки (actAsk). */
 const AI_PRIV=['dapp','dating','sexn','hand'];
+/* Из них дейтинг, свидания и секс уходят в разбор дня (отметки и строки записи),
+   но не в неделю и месяц; ❓ не уходит никуда (решение владельца 08.12.2026) */
+const AI_DAYOK=['dapp','dating','sexn'];
 const AI_ACTS=ACTS.filter(a=>!AI_PRIV.includes(a.k)&&a.k!=='sport');
+const AI_ACTS_DAY=ACTS.filter(a=>(!AI_PRIV.includes(a.k)||AI_DAYOK.includes(a.k))&&a.k!=='sport');
 /* текст записи дня для ИИ: без строк приватных плиток (по значку или прежнему «Плитка:») */
-function aiNoteForAi(note){
+function aiNoteForAi(note,dayOk){
   /* строки приватных плиток узнаём по значку в начале (нынешний вид «💐 текст»)
      и по названию (прежний вид «💐 Свидание: текст», «Свидание: текст»);
      значок сравниваем и без «вариационного» символа U+FE0F — ❤ и ❤️ */
-  const pre=ACTS.filter(a=>AI_PRIV.includes(a.k)).flatMap(a=>[a.ic,a.ic.replace(/️/g,''),`${a.lb}:`]);
+  const pre=ACTS.filter(a=>AI_PRIV.includes(a.k)&&!(dayOk&&AI_DAYOK.includes(a.k))).flatMap(a=>[a.ic,a.ic.replace(/️/g,''),`${a.lb}:`]);
   return String(note||'').split('\n').filter(l=>{const t=l.trim(); return !pre.some(p=>t.startsWith(p))}).join('\n');
 }
 const aiBusy={}, aiLastErr={};
@@ -4357,7 +4361,8 @@ function aiPeriodLabel(kind,anchor){
 
 /* одна строка данных за день — только разрешённые поля */
 /* noSteps: в разборе дня шаги не отправляются (просьба владельца 02.11.2026) */
-function aiDayLine(d,withText,noSteps){
+/* dayOk: разбор дня — плюс дейтинг, свидания и секс (AI_DAYOK) */
+function aiDayLine(d,withText,noSteps,dayOk){
   const x=DB.days[d], p=[`${fmtFull(d)}`];
   if(!x||!Object.keys(x).length) return p[0]+': записи нет';
   p.push(isWork(d)?'рабочий':'выходной');
@@ -4379,10 +4384,10 @@ function aiDayLine(d,withText,noSteps){
     const ex=Object.entries(x.ex||{}).filter(([,v])=>String(v).trim()).map(([k,v])=>`${k} — ${v}`);
     p.push('тренировка'+(ex.length?': '+ex.join('; '):''));
   }
-  const acts=AI_ACTS.filter(a=>+x[a.k]).map(a=>a.lb+(+x[a.k]>1?' ×'+x[a.k]:''));
+  const acts=(dayOk?AI_ACTS_DAY:AI_ACTS).filter(a=>+x[a.k]).map(a=>a.lb+(+x[a.k]>1?' ×'+x[a.k]:''));
   if(acts.length) p.push('активности: '+acts.join(', '));
   if((x.supp||[]).length) p.push('добавки: '+x.supp.join(', '));
-  const note=aiNoteForAi(x.note).trim();
+  const note=aiNoteForAi(x.note,dayOk).trim();
   if(withText&&note) p.push('запись: «'+note.replace(/\s+/g,' ')+'»');
   return p.join('; ');
 }
@@ -4439,8 +4444,8 @@ function aiPrompt(kind,anchor){
   const [a,b]=aiRange(kind,anchor), withText=true;
   const L=[];
   if(kind==='d'){
-    L.push(`Разбери день ${fmtFull(a)}.`,'','Этот день:',aiDayLine(a,withText,true),'','Предыдущие 7 дней для фона:');
-    aiDays(addD(a,-7),addD(a,-1)).forEach(d=>L.push('- '+aiDayLine(d,withText,true)));
+    L.push(`Разбери день ${fmtFull(a)}.`,'','Этот день:',aiDayLine(a,withText,true,true),'','Предыдущие 7 дней для фона:');
+    aiDays(addD(a,-7),addD(a,-1)).forEach(d=>L.push('- '+aiDayLine(d,withText,true,true)));
     L.push('','Средние за эти 7 дней: '+aiStats(aiDays(addD(a,-7),addD(a,-1)),true));
   } else {
     const days=aiDays(a,b>today()?today():b);
