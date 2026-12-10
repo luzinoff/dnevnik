@@ -3110,10 +3110,13 @@ function rHero(){
     ${evs||'<div class="small muted">Пока пусто.</div>'}</div>
   <div class="small muted" style="text-align:center;margin:4px 0 14px">${src.join(' · ')}</div>`;
   $('#heroName').onclick=heroRename;
+  /* одно-два нажатия — окно «Кто мой герой» (после паузы, чтобы не мешать
+     тройному нажатию, которое открывает скрытое) */
   $('#heroAva').onclick=()=>{
-    if(heroRom) return;
-    heroTaps++; clearTimeout(heroT); heroT=setTimeout(()=>heroTaps=0,700);
-    if(heroTaps>=3){heroTaps=0;heroRom=true;rHero()}
+    if(heroRom){heroAboutSheet(H);return}
+    heroTaps++; clearTimeout(heroT);
+    if(heroTaps>=3){heroTaps=0;heroRom=true;rHero();return}
+    heroT=setTimeout(()=>{heroTaps=0;heroAboutSheet(H)},450);
   };
   const lk=$('#heroLock'); if(lk) lk.onclick=()=>{heroRom=false;rHero()};
   $$('#v-hero [data-q]').forEach(b=>b.onclick=()=>{cur=today();go('day')});
@@ -3142,6 +3145,30 @@ function heroSkillSheet(H,k){
     <div class="small" style="margin-top:4px">Форма <b>${x.form}%</b>: ${heroNum(Math.round(x.xp30*10)/10)} опыта за 30 дней при «хорошем месяце» ${heroNum(Math.round(x.ref*10)/10)} (90-й перцентиль прошлых месяцев, пустые тоже считаются)</div>
     <div class="hero-mbars">${ms.map(m=>`<i style="height:${Math.round((x.months[m]||0)/mx*100)}%" title="${m}: ${Math.round((x.months[m]||0)*10)/10}"></i>`).join('')}</div>
     <div class="small muted" style="display:flex;justify-content:space-between"><span>${MONS[+ms[0].slice(5)-1]}</span><span>опыт по месяцам</span><span>${MONS[+ms[11].slice(5)-1]}</span></div>
+    <div class="row" style="margin-top:14px"><span class="spacer"></span><button class="btn primary" data-close>Закрыть</button></div>`);
+}
+/* «Кто мой герой» (10.12.2026): откуда класс, аватар и уровень */
+function heroAboutSheet(H){
+  const S=H.S;
+  const core=HERO_SK.filter(s=>(!s.hidden||heroRom)&&(!s.ext||H.info[s.ext]||S[s.k].xp>0))
+    .sort((a,b)=>S[b.k].form-S[a.k].form||S[b.k].xp30-S[a.k].xp30);
+  const t1=H.t1, t2=HERO_SK.filter(s=>!s.hidden&&S[s.k].xp>0).sort((a,b)=>S[b.k].form-S[a.k].form||S[b.k].xp30-S[a.k].xp30)[1];
+  const why=!t1||!S[t1.k].form?'Пока ни один скилл не набрал форму за последние 30 дней, поэтому класс «Новичок».'
+    :t2&&S[t2.k].form?`Класс складывается из двух скиллов с лучшей формой за 30 дней. Первое место — ${t1.ic} ${esc(t1.lb)} (${S[t1.k].form}%), он даёт существительное «${esc(t1.n.toLowerCase())}». Второе — ${t2.ic} ${esc(t2.lb)} (${S[t2.k].form}%), он даёт прилагательное «${esc(t2.a.toLowerCase())}».`
+    :`Форма есть только у одного скилла — ${t1.ic} ${esc(t1.lb)}, поэтому класс «${esc(t1.n)}».`;
+  const r1x=n=>Math.round(n*10)/10;
+  const third=core[2], gap=third&&t2?S[t2.k].form-S[third.k].form:null;
+  const next=third&&t2?`<div class="small" style="margin-top:6px">Ближе всех к смене класса — ${third.ic} ${esc(third.lb)} (${S[third.k].form}%). ${gap>0?`Обгонит ${esc(t2.lb.toLowerCase())}, если его форма вырастет на ${gap}%`:`Форма такая же, как у второго места, поэтому места решает опыт за 30 дней: ${heroNum(r1x(S[third.k].xp30))} против ${heroNum(r1x(S[t2.k].xp30))}. Наберёт больше`}, и герой станет «${esc(third.a)} ${esc(t1.n.toLowerCase())}».</div>`:'';
+  const top=core.slice(0,6).map((s,i)=>`<div class="small" style="display:flex;gap:8px;padding:3px 0"><span style="width:18px;color:var(--ink-3)">${i+1}.</span><span style="flex:1">${s.ic} ${esc(s.lb)} <span class="muted">· ${esc(s.n)} / ${esc(s.a.toLowerCase())}</span></span><b>${S[s.k].form}%</b><span class="muted" style="width:62px;text-align:right">${heroNum(r1x(S[s.k].xp30))} оп.</span></div>`).join('');
+  const pct=H.hi>H.lo?Math.round((H.tot-H.lo)/(H.hi-H.lo)*100):0;
+  openSheet(`<h2>${H.ava} ${esc(H.cls)}</h2>
+    <div class="small" style="color:var(--ink-2);line-height:1.6">${why}</div>${next}
+    <div class="small" style="margin-top:12px"><b>Форма скиллов за 30 дней</b></div>
+    <div class="small muted" style="margin-bottom:4px">100% — это опыт за 30 дней на уровне твоего хорошего месяца (лучшие 10% месяцев этого скилла). Справа опыт за 30 дней: при равной форме выше тот, у кого его больше.</div>
+    ${top}
+    <div class="small" style="margin-top:12px"><b>Аватар ${H.ava}</b> — значок скилла на первом месте по форме.</div>
+    <div class="small" style="margin-top:8px"><b>Уровень ${H.lvl}</b>: всего ${heroNum(Math.round(H.tot))} опыта со всех скиллов за всю историю, до ${H.lvl+1}-го уровня осталось ${heroNum(Math.ceil(H.hi-H.tot))} (${pct}% пути). Каждый следующий уровень требует больше опыта, чем предыдущий.</div>
+    <div class="small muted" style="margin-top:8px">Как каждый скилл набирает опыт — нажми на него в «Скиллах». Перки — отдельные вехи, у них свои подсказки.</div>
     <div class="row" style="margin-top:14px"><span class="spacer"></span><button class="btn primary" data-close>Закрыть</button></div>`);
 }
 function heroRename(){
