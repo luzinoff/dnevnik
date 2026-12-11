@@ -2113,10 +2113,11 @@ function bindDay(){
   const A=$('#acts'); let held=false, ht=null;
   A.onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;
     if(held){held=false;return}
-    const k=b.dataset.k;
+    const k=b.dataset.k, before=+x[k]||0;
     if(bump(k, +1)==='auto') return;
     const a=ACTS.find(t=>t.k===k);
-    if(a&&a.ask) actAsk(a,x);
+    /* «Отмена» в окне (11.12.2026): снять засчитанное нажатие, если оно что-то прибавило */
+    if(a&&a.ask) actAsk(a,x,()=>{ if((+x[k]||0)>before) bump(k,-1) });
   };
   A.oncontextmenu=e=>{const b=e.target.closest('[data-k]');if(!b)return;
     e.preventDefault(); bump(b.dataset.k,-1);
@@ -2136,15 +2137,18 @@ function bindDay(){
 }
 /* Плитка с вопросом (ask в ACT_GROUPS): после нажатия — короткая строка,
    которая дописывается в запись дня как «значок текст». Пропуск или
-   пустой ввод — плитка просто засчитана. Удержание (−1) окна не открывает
+   пустой ввод — плитка просто засчитана, «Отмена» снимает нажатие. Удержание (−1) окна не открывает
    и строку не стирает: запись дня правится руками. */
-function actAsk(a,x){
+function actAsk(a,x,undo){
   openSheet(`<h2>${a.ic} ${esc(a.lb)}</h2>
     <label class="bt-col"><span class="bt-lb">${esc(a.ask)}</span>
       <input type="text" id="aqT" placeholder="Коротко — допишется в «Дневник дня»" autocomplete="off"></label>
     <div class="small muted" style="margin-top:6px">${AI_DAYOK.includes(a.k)?'Эта строка уходит только в разбор дня, в неделю и месяц не отправляется.':AI_PRIV.includes(a.k)?'Эта строка в разборы ИИ не отправляется.':'Строка попадёт в запись дня и в разборы ИИ вместе с ней.'}</div>
-    <div class="row" style="margin-top:14px;gap:8px"><button class="btn" data-close style="flex:1">Пропустить</button>
-      <button class="btn primary" id="aqOk" style="flex:1">Записать</button></div>`);
+    <div class="row" style="margin-top:14px;gap:8px"><button class="btn" id="aqCancel" style="flex:1">Отмена</button>
+      <button class="btn" data-close style="flex:1">Пропустить</button>
+      <button class="btn primary" id="aqOk" style="flex:1">Записать</button></div>
+    <div class="small muted" style="margin-top:6px">«Отмена» снимает нажатие, «Пропустить» засчитывает плитку без строки.</div>`);
+  $('#aqCancel').onclick=()=>{closeSheet(); if(undo) undo(); else if(tab==='day') rDay()};
   const inp=$('#aqT'); setTimeout(()=>inp.focus(),60);
   const ok=()=>{const t=inp.value.trim().replace(/\s+/g,' ');
     /* с 24.11.2026 строка — только значок и текст: «👥 Бегал с ребятами» */
