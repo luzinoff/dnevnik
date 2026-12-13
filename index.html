@@ -4287,7 +4287,6 @@ function rNotes(){
   initFilters();
   DB.notes.free=DB.notes.free||[];
   if(nsec==='books') migrateBooks();
-  const list=DB.notes[nsec]||[];
   const emoKey=emoSecKey();
   /* «Книги» с 22.11.2026 живут в «Портфолио» (кнопка 🎓 на «Жизни») */
   if(!NFOLD.some(([f])=>f===nfold)) nfold=nFoldOf(nsec);
@@ -4295,6 +4294,7 @@ function rNotes(){
   if(nsec!==emoKey&&!vis.some(([k])=>k===nsec)&&vis.length){nsec=vis[0][0]}
   if(nsec===emoKey&&nfold!=='me'){nsec=(vis[0]||[nsec])[0]}
   const isEmo=!!emoKey&&nsec===emoKey;
+  const list=DB.notes[nsec]||[];
   $('#v-notes').innerHTML=`
   <div class="card">
     <h2 id="nTitle" style="margin-bottom:10px;user-select:none">Заметки${zhOpen?' <span class="small" style="color:var(--accent-2);font-weight:400">· скрытое открыто</span>':''}</h2>
