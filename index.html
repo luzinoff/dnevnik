@@ -102,7 +102,7 @@ nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:50;
 .spacer{flex:1}.muted{color:var(--ink-3)}.small{font-size:12.5px}
 .fld{display:block}
 .fld>span{display:block;font-size:12px;color:var(--ink-2);margin-bottom:5px}
-input[type=text],input[type=number],input[type=date],input[type=time],input[type=url],textarea,select{
+input[type=text],input[type=search],input[type=number],input[type=date],input[type=time],input[type=url],textarea,select{
   width:100%;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;
   padding:9px 11px;outline:none;transition:border-color .15s,background .15s}
 input:focus,textarea:focus,select:focus{border-color:var(--accent);background:var(--surface)}
@@ -370,7 +370,9 @@ code{background:var(--surface-2);border:1px solid var(--line-soft);border-radius
 .card{border-radius:16px;padding:14px;margin-bottom:10px;border-color:var(--line-soft)}
 .card>h2{font-size:15px;text-transform:none;letter-spacing:-.01em;color:var(--ink);font-weight:650;margin-bottom:11px}
 .card>h2 .right{font-size:12px}
-input[type=text],input[type=number],input[type=date],input[type=time],input[type=url],select{padding:8px 11px}
+input[type=text],input[type=search],input[type=number],input[type=date],input[type=time],input[type=url],select{padding:8px 11px}
+/* поля поиска (15.12.2026): type=search — менеджер паролей Chrome не подставляет в них логин */
+input[type=search]{-webkit-appearance:none;appearance:none}
 /* шапка: на вкладке «День» вместо заголовка — переход по дням */
 .day-nav{display:flex;align-items:center;gap:6px;flex:1;min-width:0}
 .day-nav[hidden],#ttlWrap[hidden],#themeBtn[hidden],#searchBtn[hidden],#dataBtn[hidden]{display:none}
@@ -2201,7 +2203,7 @@ function suppSheet(){
   const catOpts=SUPP_CATEGORIES.filter(c=>c.id!=='unknown')
     .map(c=>`<option value="${c.id}">${esc(c.label)}</option>`).join('');
   openSheet(`<h2>Добавки</h2>
-    <input type="text" id="sq2" placeholder="Поиск или новое название" style="margin-bottom:12px">
+    <input type="search" id="sq2" name="supp-search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Поиск или новое название" style="margin-bottom:12px">
     <div class="chips" id="spAll" style="max-height:46vh;overflow:auto">${suppGroupHtml(all,x.supp||[],'sp2')}</div>
     <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line-soft)">
       <div class="small muted" style="margin-bottom:7px">Для новой добавки выберите категорию</div>
@@ -2244,7 +2246,7 @@ function rDiary(){
   const top=Object.entries(tags).sort((a,b)=>b[1]-a[1]).slice(0,12);
   $('#v-diary').innerHTML=`
   <div class="card">
-    <input type="text" id="dsq" value="${esc(dq)}" placeholder="Поиск по ${ent.length} записям">
+    <input type="search" id="dsq" name="diary-search" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" value="${esc(dq)}" placeholder="Поиск по ${ent.length} записям">
     ${top.length?`<div class="chips" style="margin-top:10px">${top.map(([t,n])=>
       `<button class="chip dtg ${dq===t?'on':''}" data-t="${esc(t)}">${esc(t)} ${n}</button>`).join('')}</div>`:''}
   </div>
