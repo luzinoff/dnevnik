@@ -109,6 +109,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--accent);background:va
 textarea{resize:vertical;min-height:90px;line-height:1.6}
 /* поле «Дневника дня» — в 1,5 раза выше остальных (24.11.2026) */
 #nt{min-height:135px}
+#gt{min-height:135px}
 .btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;
   padding:9px 14px;font-weight:500;font-size:14px;transition:.15s}
 .btn:hover{background:var(--surface-2)}
@@ -1382,6 +1383,42 @@ function migrateClean(){
     const L=(DB.sec&&DB.sec.notes)||null;
     if(L){ const i=L.findIndex(s=>s[0]===k); if(i>=0){ L.splice(i,1); hit=true } }
   }
+  if(migrateGood()) hit=true;
+  return hit;
+}
+/* «Хорошее» (16.12.2026): раньше записи шли в раздел заметок со словом «хорош»
+   в названии, строками «ДД.ММ.ГГГГ — текст». Теперь у дня своё поле goodNote
+   (ключ good занят счётчиком плитки «Хорошее»). Датированные записи раздела
+   переезжают в goodNote своего дня; повторный перенос дублей не даёт (такой
+   текст в поле уже есть). Запускается при каждой загрузке и для облачной копии,
+   так что запись, попавшая в раздел позже (старая вкладка, скрипт агента), тоже
+   переедет. Раздел, из которого всё перенесено, удаляется. */
+function migrateGood(){
+  const list=DB.sec&&DB.sec.notes; if(!Array.isArray(list)||!DB.notes) return false;
+  let hit=false;
+  for(const [k,name] of list.slice()){
+    if(!/хорош/i.test(String(name||''))) continue;
+    const L=DB.notes[k]; if(!Array.isArray(L)||!L.length) continue;
+    const keep=[]; let moved=0;
+    /* новые записи сверху: идём снизу, чтобы внутри дня сохранить порядок */
+    for(let i=L.length-1;i>=0;i--){
+      const t=L[i], m=typeof t==='string'&&/^\s*(\d{1,2})\.(\d{1,2})\.(\d{4})\s*[—–-]\s*([\s\S]*)$/.exec(t);
+      const d=m&&`${m[3]}-${pad(+m[2])}-${pad(+m[1])}`, txt=m&&m[4].trim();
+      if(!m||!/^\d{4}-\d{2}-\d{2}$/.test(d)||!txt){ keep.unshift(t); continue }
+      const x=DB.days[d]=DB.days[d]||{}, curT=String(x.goodNote||'');
+      if(!curT.includes(txt)) x.goodNote=curT?curT.replace(/\s+$/,'')+'\n'+txt:txt;
+      moved++;
+    }
+    if(!moved) continue;
+    hit=true;
+    if(keep.length) DB.notes[k]=keep;
+    else{
+      delete DB.notes[k];
+      DB.sec.notes=DB.sec.notes.filter(s=>s[0]!==k);
+      DB.secDel=DB.secDel||{}; DB.secDel.notes=DB.secDel.notes||[];
+      if(!DB.secDel.notes.includes(k)) DB.secDel.notes.push(k);
+    }
+  }
   return hit;
 }
 function save(push=true){
@@ -1977,6 +2014,12 @@ function rDay(){
     <h2>📝 Дневник дня</h2>
     <textarea id="nt" placeholder="Что было сегодня. Теги через # — например #работа #знакомство">${esc(x.note||'')}</textarea>
     <div class="small muted" style="margin-top:6px">Сохраняется автоматически</div>
+  </div>
+
+  <div class="card">
+    <h2>☀️ Хорошее</h2>
+    <textarea id="gt" class="good-ta" placeholder="Что хорошего было: победы, благодарности, добрые дела">${esc(x.goodNote||'')}</textarea>
+    <div class="small muted" style="margin-top:6px">Сюда же пишет плитка «Хорошее»</div>
   </div>`;
   bindDay();
   aiMount('d');
@@ -2138,7 +2181,9 @@ function bindDay(){
   /* недописанный (ещё не сохранённый) текст записи дня забираем сразу:
      иначе его отложенное сохранение затёрло бы строку, дописанную плиткой */
   const flushNote=()=>{const n=$('#nt'); if(n&&n._t){clearTimeout(n._t); n._t=null;
-    const v=n.value.trim(); v?x.note=v:delete x.note}};
+    const v=n.value.trim(); v?x.note=v:delete x.note}
+    const g=$('#gt'); if(g&&g._t){clearTimeout(g._t); g._t=null;
+    const v=g.value.trim(); v?x.goodNote=v:delete x.goodNote}};
   const bump=(k,dir)=>{
     const ak=ACTS.find(t=>t.k===k);
     if(ak&&ak.auto){ const c=sleepRegCfg(); toast(!c?'«Режим сна»: задайте пороги кнопкой ⚙ в заголовке «Тело и сон»'
@@ -2173,6 +2218,9 @@ function bindDay(){
   const nt=$('#nt');
   nt.oninput=()=>{clearTimeout(nt._t);nt._t=setTimeout(()=>{nt._t=null;
     const v=nt.value.trim(); v?x.note=v:delete x.note; save();},600)};
+  const gt=$('#gt');
+  if(gt) gt.oninput=()=>{clearTimeout(gt._t);gt._t=setTimeout(()=>{gt._t=null;
+    const v=gt.value.trim(); v?x.goodNote=v:delete x.goodNote; save();},600)};
 }
 /* Плитка с вопросом (ask в ACT_GROUPS): после нажатия — короткая строка,
    которая дописывается в запись дня как «значок текст». Пропуск или
@@ -2182,7 +2230,7 @@ function actAsk(a,x,undo){
   openSheet(`<h2>${a.ic} ${esc(a.lb)}</h2>
     ${TILE_DESC[a.k]?`<div class="small muted" style="margin:-4px 0 12px;line-height:1.45">${esc(TILE_DESC[a.k])}</div>`:''}
     <label class="bt-col"><span class="bt-lb">${esc(a.ask)}</span>
-      <input type="text" id="aqT" placeholder="Коротко — допишется в «Дневник дня»" autocomplete="off"></label>
+      <input type="text" id="aqT" placeholder="Коротко — допишется в ${a.k==='good'?'«Хорошее»':'«Дневник дня»'}" autocomplete="off"></label>
     <div class="small muted" style="margin-top:6px">${AI_DAYOK.includes(a.k)?'Эта строка уходит только в разбор дня, в неделю и месяц не отправляется.':AI_PRIV.includes(a.k)?'Эта строка в разборы ИИ не отправляется.':'Строка попадёт в запись дня и в разборы ИИ вместе с ней.'}</div>
     <div class="row" style="margin-top:14px;gap:8px"><button class="btn" id="aqCancel" style="flex:1">Отмена</button>
       <button class="btn" data-close style="flex:1">Пропустить</button>
@@ -2192,7 +2240,10 @@ function actAsk(a,x,undo){
   const inp=$('#aqT'); setTimeout(()=>inp.focus(),60);
   const ok=()=>{const t=inp.value.trim().replace(/\s+/g,' ');
     /* с 24.11.2026 строка — только значок и текст: «👥 Бегал с ребятами» */
-    if(t){ const line=`${a.ic} ${t}`;
+    /* «Хорошее» пишет в своё поле goodNote под «Дневником дня» (16.12.2026) */
+    if(t&&a.k==='good'){ const g=$('#gt'); if(g&&g._t){clearTimeout(g._t);g._t=null;const v=g.value.trim();v?x.goodNote=v:delete x.goodNote}
+      x.goodNote=x.goodNote?String(x.goodNote).replace(/\s+$/,'')+'\n'+t:t; save(); toast('Записано в «Хорошее»') }
+    else if(t){ const line=`${a.ic} ${t}`;
       x.note=x.note?String(x.note).replace(/\s+$/,'')+'\n'+line:line; save(); toast('Записано в дневник дня') }
     closeSheet(); if(tab==='day') rDay()};
   $('#aqOk').onclick=ok;
@@ -2238,11 +2289,13 @@ function suppSheet(){
 
 /* ================= ДНЕВНИК ================= */
 function rDiary(){
-  const ent=sortedDays().filter(d=>DB.days[d].note).reverse();
+  /* текст дня для поиска: запись дня и «Хорошее» (goodNote, с 16.12.2026) */
+  const dtx=d=>{const x=DB.days[d]||{};return [x.note,x.goodNote].filter(Boolean).join('\n')};
+  const ent=sortedDays().filter(d=>dtx(d)).reverse();
   const q=dq.toLowerCase();
-  const list=q?ent.filter(d=>DB.days[d].note.toLowerCase().includes(q)):ent;
+  const list=q?ent.filter(d=>dtx(d).toLowerCase().includes(q)):ent;
   const tags={};
-  ent.forEach(d=>(DB.days[d].note.match(/#[\wа-яёА-ЯЁ-]+/g)||[]).forEach(t=>tags[t]=(tags[t]||0)+1));
+  ent.forEach(d=>(dtx(d).match(/#[\wа-яёА-ЯЁ-]+/g)||[]).forEach(t=>tags[t]=(tags[t]||0)+1));
   const top=Object.entries(tags).sort((a,b)=>b[1]-a[1]).slice(0,12);
   $('#v-diary').innerHTML=`
   <div class="card">
@@ -2253,7 +2306,8 @@ function rDiary(){
   ${list.length?list.slice(0,150).map(d=>`
     <div class="item gd" data-d="${d}" role="button" tabindex="0" title="Открыть день">
       <div class="meta"><b>${fmtFull(d)}</b><span class="sc" title="Балл дня">${score(d)}</span></div>
-      <div style="margin-top:5px;white-space:pre-wrap">${hl(DB.days[d].note)}</div>
+      ${DB.days[d].note?`<div style="margin-top:5px;white-space:pre-wrap">${hl(DB.days[d].note)}</div>`:''}
+      ${DB.days[d].goodNote?`<div style="margin-top:5px;white-space:pre-wrap">☀️ ${hl(DB.days[d].goodNote)}</div>`:''}
     </div>`).join(''):'<div class="empty">Ничего не найдено</div>'}
   ${list.length>150?`<div class="empty">Показаны первые 150 из ${list.length}</div>`:''}`;
   const s=$('#dsq');
@@ -4549,6 +4603,8 @@ function aiDayLine(d,withText,noSteps,dayOk){
   if((x.supp||[]).length) p.push('добавки: '+x.supp.join(', '));
   const note=aiNoteForAi(x.note,dayOk).trim();
   if(withText&&note) p.push('запись: «'+note.replace(/\s+/g,' ')+'»');
+  const good=String(x.goodNote||'').trim();
+  if(withText&&good) p.push('хорошее: «'+good.replace(/\s+/g,' ')+'»');
   return p.join('; ');
 }
 /* средние за набор дней — для сравнения с прошлым периодом */
