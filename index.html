@@ -397,6 +397,8 @@ input[type=search]{-webkit-appearance:none;appearance:none}
 #spc .supp-group{margin-bottom:9px}
 #spc .supp-group:last-child{margin-bottom:0}
 #spc .supp-group-title{margin-bottom:5px}
+.spRow{flex-wrap:wrap;row-gap:7px}
+.spRow .btn{white-space:nowrap}
 .spairs{margin-top:10px;display:flex;flex-direction:column;gap:5px}
 .spair{font-size:13px;line-height:1.45;padding:6px 9px;border-radius:9px;background:var(--line-soft);border-left:3px solid #999}
 .spair+.spair{margin-top:5px}
@@ -1990,7 +1992,7 @@ function rDay(){
     ${(DB.suppUnknown||[]).length?`<button class="btn sm ghost" id="spUnk" style="margin-bottom:9px">⚠ Нераспознанных названий: ${DB.suppUnknown.length}</button>`:''}
     <div class="chips" id="spc">${suppChips(x.supp||[])}</div>
     ${suppPairsHtml(x.supp||[])}
-    <div class="row" style="margin-top:11px">
+    <div class="row spRow" style="margin-top:11px">
       ${prev?`<button class="btn sm" id="rep">Как ${fmtD(prev)}</button>`:''}
       <button class="btn sm" id="spAdd">+ Другая</button>
       <button class="btn sm ghost" id="spPairs" title="Сочетания добавок" aria-label="Сочетания добавок">🔗</button>
