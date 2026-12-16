@@ -397,6 +397,14 @@ input[type=search]{-webkit-appearance:none;appearance:none}
 #spc .supp-group{margin-bottom:9px}
 #spc .supp-group:last-child{margin-bottom:0}
 #spc .supp-group-title{margin-bottom:5px}
+.spairs{margin-top:10px;display:flex;flex-direction:column;gap:5px}
+.spair{font-size:13px;line-height:1.45;padding:6px 9px;border-radius:9px;background:var(--line-soft);border-left:3px solid #999}
+.spair+.spair{margin-top:5px}
+.spairs .spair+.spair{margin-top:0}
+.spair.warn{border-left-color:var(--warn)}
+.spair.gap{border-left-color:#E69138}
+.spair.syn{border-left-color:#6aa84f}
+.spair.on{box-shadow:0 0 0 2px #6aa84f inset}
 /* активности — по группам (разбивка намеренная), внутри группы таблетки
    «значок + название», счётчик справа */
 .agroup+.agroup{margin-top:10px}
@@ -1981,9 +1989,11 @@ function rDay(){
     <h2>💊 Добавки <span class="right">${(x.supp||[]).length} шт</span></h2>
     ${(DB.suppUnknown||[]).length?`<button class="btn sm ghost" id="spUnk" style="margin-bottom:9px">⚠ Нераспознанных названий: ${DB.suppUnknown.length}</button>`:''}
     <div class="chips" id="spc">${suppChips(x.supp||[])}</div>
+    ${suppPairsHtml(x.supp||[])}
     <div class="row" style="margin-top:11px">
       ${prev?`<button class="btn sm" id="rep">Как ${fmtD(prev)}</button>`:''}
       <button class="btn sm" id="spAdd">+ Другая</button>
+      <button class="btn sm ghost" id="spPairs" title="Сочетания добавок" aria-label="Сочетания добавок">🔗</button>
       ${(x.supp||[]).length?'<button class="btn sm ghost" id="spClr">Очистить</button>':''}
     </div>
   </div>
@@ -2087,6 +2097,102 @@ function suppGroupHtml(names,selected,cls){
 function suppChips(list){
   return suppGroupHtml([...new Set(list)],list,'sp');
 }
+/* Сочетания добавок (16.12.2026). Справка, не назначение врача: что усиливает друг
+   друга (syn), что развести по времени (gap) и что не сочетать или только
+   осторожно (warn). Имена — как в справочнике DB.supps после canonSupp;
+   '*' — «с любой другой добавкой дня» (сорбенты). Порядок типов в выводе: warn, gap, syn. */
+const SUPP_PAIRS=[
+  ['5-htp','золофт','warn','вместе повышают серотонин: риск серотонинового синдрома, не сочетать'],
+  ['золофт','гинкго билоба','warn','оба снижают свёртываемость: риск кровотечений'],
+  ['золофт','обезболивающее','warn','с аспирином и ибупрофеном выше риск кровотечения в ЖКТ; парацетамол безопаснее'],
+  ['гинкго билоба','обезболивающее','warn','аспирин и ибупрофен с гинкго усиливают кровоточивость'],
+  ['золофт','флуконазол','warn','оба могут удлинять интервал QT; только с ведома врача'],
+  ['силденафил','флуконазол','warn','флуконазол повышает уровень силденафила в крови; дозу силденафила снижают'],
+  ['миорелаксант','антибиотик','warn','тизанидин с ципрофлоксацином противопоказан: резкое падение давления. С другими антибиотиками уточнить'],
+  ['кофеин','энергетик','warn','кофеин складывается: следить за суммарной дозой (до 400 мг в день)'],
+  ['женьшень','кофеин','warn','оба бодрят: возможны сердцебиение и плохой сон'],
+  ['железо','кофеин','gap','кофе снижает всасывание железа: интервал 1–2 часа'],
+  ['железо','цинк','gap','конкурируют за всасывание: разнести на 2 часа'],
+  ['железо','zma','gap','цинк и магний из ZMA мешают железу: разнести на 2 часа'],
+  ['железо','кальций','gap','кальций мешает всасыванию железа: разнести на 2 часа'],
+  ['железо','магний','gap','магний снижает всасывание железа: разнести на 2 часа'],
+  ['железо','куркумин','gap','куркумин связывает железо: принимать в разное время'],
+  ['цинк','кальций','gap','конкурируют за всасывание: лучше в разное время'],
+  ['антибиотик','пробиотик','gap','пробиотик через 2–3 часа после антибиотика, иначе бактерии погибнут'],
+  ['антибиотик','магний','gap','тетрациклины и фторхинолоны связываются с магнием: интервал 2–4 часа'],
+  ['антибиотик','цинк','gap','тетрациклины и фторхинолоны связываются с цинком: интервал 2–4 часа'],
+  ['антибиотик','железо','gap','тетрациклины и фторхинолоны связываются с железом: интервал 2–4 часа'],
+  ['антибиотик','кальций','gap','тетрациклины и фторхинолоны связываются с кальцием: интервал 2–4 часа'],
+  ['антибиотик','zma','gap','минералы из ZMA связывают тетрациклины и фторхинолоны: интервал 2–4 часа'],
+  ['сорбент','*','gap','сорбент выводит и другие добавки: интервал 1–2 часа до и после'],
+  ['смекта','*','gap','смекта мешает всасыванию остального: интервал 1–2 часа'],
+  ['витамин d','магний','syn','магний нужен, чтобы витамин D заработал'],
+  ['витамин d','омега-3','syn','витамин D жирорастворимый: с омегой и едой усваивается лучше'],
+  ['витамин a+e','омега-3','syn','жирорастворимые: принимать вместе с едой'],
+  ['кофеин','теанин','syn','теанин сглаживает нервозность от кофеина, фокус ровнее'],
+  ['кофеин','тирозин','syn','вместе для бодрости и фокуса; утром, не на ночь'],
+  ['коллаген','витамин c','syn','витамин C нужен для синтеза коллагена'],
+  ['железо','витамин c','syn','витамин C усиливает всасывание железа'],
+  ['магний','витамин b','syn','B6 улучшает усвоение магния'],
+  ['ноопепт','alpha gpc','syn','ноотроп плюс источник холина: меньше головной боли, лучше эффект'],
+  ['ноопепт','cdp-холин','syn','ноотроп плюс источник холина: меньше головной боли, лучше эффект'],
+  ['пирацетам','alpha gpc','syn','рацетам расходует ацетилхолин, холин его восполняет'],
+  ['пирацетам','cdp-холин','syn','рацетам расходует ацетилхолин, холин его восполняет'],
+  ['фенотропил','alpha gpc','syn','рацетам расходует ацетилхолин, холин его восполняет'],
+  ['куркумин','омега-3','syn','куркумин жирорастворимый: с жиром усваивается лучше'],
+  ['коллаген','хондроитин','syn','оба для суставов и связок, дополняют друг друга'],
+  ['креатин','протеин','syn','обычная связка после тренировки'],
+  ['магний','теанин','syn','оба успокаивают: вечером для сна'],
+  ['магний','глицин','syn','оба успокаивают: вечером для сна'],
+];
+const PAIR_ICON={warn:'⚠️',gap:'⏱',syn:'✅'}, PAIR_ORD={warn:0,gap:1,syn:2};
+/* Все сочетания для набора добавок. only — только пары с этой добавкой. */
+function suppPairsFor(list,only){
+  const set=new Set((list||[]).map(canonSupp)), out=[];
+  for(const[a,b,t,txt]of SUPP_PAIRS){
+    if(b==='*'){
+      if(!set.has(a)||set.size<2) continue;
+      if(only&&only!==a) continue;
+      out.push({a,b:'остальные',t,txt});
+    }else if(set.has(a)&&set.has(b)&&(!only||only===a||only===b)) out.push({a,b,t,txt});
+  }
+  return out.sort((p,q)=>PAIR_ORD[p.t]-PAIR_ORD[q.t]);
+}
+const pairLine=p=>`<div class="spair ${p.t}">${PAIR_ICON[p.t]} <b>${esc(p.a)} + ${esc(p.b)}</b>: ${esc(p.txt)}</div>`;
+/* Под добавками дня: предупреждения и интервалы построчно, удачные пары — одной строкой. */
+function suppPairsHtml(list){
+  const ps=suppPairsFor(list); if(!ps.length) return '';
+  const bad=ps.filter(p=>p.t!=='syn'), good=ps.filter(p=>p.t==='syn');
+  return `<div class="spairs">${bad.map(pairLine).join('')}${good.length?
+    `<div class="spair syn">✅ Хорошо сочетаются: ${good.map(p=>esc(p.a+' + '+p.b)).join(', ')}</div>`:''}</div>`;
+}
+const PAIR_HEAD={warn:'⚠️ Не сочетать / осторожно',gap:'⏱ Развести по времени',syn:'✅ Усиливают друг друга'};
+const PAIR_NOTE='<div class="small muted" style="margin-top:14px">Справка по общедоступным данным, не замена врачу.</div>'+
+  '<div class="row" style="margin-top:14px"><span class="spacer"></span><button class="btn primary" data-close>Готово</button></div>';
+/* Карточка добавки (удержание на экране дня): все её пары из справочника. */
+function suppInfoSheet(nm){
+  const k=canonSupp(nm), rows={warn:[],gap:[],syn:[]};
+  for(const[a,b,t,txt]of SUPP_PAIRS){
+    if(a===k) rows[t].push([b==='*'?'любые другие':b,txt]);
+    else if(b===k) rows[t].push([a,txt]);
+  }
+  const body=['warn','gap','syn'].filter(t=>rows[t].length).map(t=>`
+    <div style="margin-top:12px"><div class="small" style="font-weight:600;margin-bottom:5px">${PAIR_HEAD[t]}</div>
+    ${rows[t].map(([o,txt])=>`<div class="spair ${t}"><b>${esc(o)}</b>: ${esc(txt)}</div>`).join('')}</div>`).join('');
+  openSheet(`<h2>${esc(nm)}</h2>
+    ${body||'<div class="empty">В справочнике сочетаний этой добавки пока нет</div>'}${PAIR_NOTE}`);
+}
+/* Весь справочник пар — кнопка «🔗 Сочетания»; пары с добавками дня выделены. */
+function suppPairsSheet(){
+  const x=day(cur), mine=new Set((x.supp||[]).map(canonSupp));
+  openSheet(`<h2>🔗 Сочетания добавок</h2>
+    <div class="small muted">Пары с отмеченными сегодня добавками выделены. Удержание добавки на экране дня открывает её карточку.</div>
+    ${['warn','gap','syn'].map(t=>`<div style="margin-top:12px"><div class="small" style="font-weight:600;margin-bottom:5px">${PAIR_HEAD[t]}</div>
+      ${SUPP_PAIRS.filter(p=>p[2]===t).map(([a,b,,txt])=>{
+        const on=mine.has(a)&&(b==='*'?mine.size>1:mine.has(b));
+        return `<div class="spair ${t}${on?' on':''}"><b>${esc(a)} + ${esc(b==='*'?'любые другие':b)}</b>: ${esc(txt)}</div>`}).join('')}</div>`).join('')}
+    ${PAIR_NOTE}`);
+}
 function prevDayWith(f){
   let d=addD(cur,-1);
   for(let i=0;i<14;i++){ if(DB.days[d]&&DB.days[d][f]&&DB.days[d][f].length) return d; d=addD(d,-1); }
@@ -2152,7 +2258,15 @@ function bindDay(){
   {const s=$('#srSet'); if(s) s.onclick=e=>{e.stopPropagation();sleepRegSheet()};
    const n=$('#sleepTot'); if(n) n.onclick=()=>sleepRegSheet()}
   $('#bd').onblur=()=>rDay(); $('#rs').onblur=()=>rDay();
+  /* удержание добавки — её карточка сочетаний (16.12.2026); тап по-прежнему ставит/снимает отметку */
+  $$('.sp').forEach(b=>{let t=null;
+    b.addEventListener('pointerdown',()=>{clearTimeout(t);b._held=false;
+      t=setTimeout(()=>{b._held=true;if(navigator.vibrate)navigator.vibrate(15);suppInfoSheet(b.dataset.n)},500)});
+    ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>clearTimeout(t)));
+    b.addEventListener('contextmenu',e=>e.preventDefault())});
+  {const sp=$('#spPairs'); if(sp) sp.onclick=suppPairsSheet}
   $$('.sp').forEach(b=>b.onclick=()=>{
+    if(b._held){b._held=false;return}
     x.supp=x.supp||[]; const nm=b.dataset.n;
     const i=x.supp.indexOf(nm); i<0?x.supp.push(nm):x.supp.splice(i,1);
     save(); rDay();
