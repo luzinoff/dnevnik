@@ -2219,11 +2219,30 @@ function suppPairsSheet(){
   const x=day(cur), mine=new Set((x.supp||[]).map(canonSupp));
   openSheet(`<h2>🔗 Сочетания добавок</h2>
     <div class="small muted">Пары с отмеченными сегодня добавками выделены. Удержание добавки на экране дня открывает её карточку.</div>
-    ${['warn','gap','syn'].map(t=>`<div style="margin-top:12px"><div class="small" style="font-weight:600;margin-bottom:5px">${PAIR_HEAD[t]}</div>
+    <input type="search" id="spq" name="pair-search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Поиск по добавке" style="margin-top:10px">
+    ${['warn','gap','syn'].map(t=>`<div class="spgrp" style="margin-top:12px"><div class="small" style="font-weight:600;margin-bottom:5px">${PAIR_HEAD[t]}</div>
       ${SUPP_PAIRS.filter(p=>p[2]===t).map(([a,b,,txt])=>{
         const on=mine.has(a)&&(b==='*'?mine.size>1:mine.has(b));
-        return `<div class="spair ${t}${on?' on':''}"><b>${esc(a)} + ${esc(b==='*'?'любые другие':b)}</b>: ${esc(txt)}</div>`}).join('')}</div>`).join('')}
+        return `<div class="spair ${t}${on?' on':''}" data-a="${esc(a)}" data-b="${esc(b)}"><b>${esc(a)} + ${esc(b==='*'?'любые другие':b)}</b>: ${esc(txt)}</div>`}).join('')}</div>`).join('')}
+    <div class="empty" id="spqNone" style="display:none">Пар с такой добавкой в справочнике нет</div>
     ${PAIR_NOTE}`);
+  /* Поиск: подстрока в названии любой из двух добавок; синоним или обрубок
+     сводим к названию справочника через canonSupp. */
+  const q=$('#spq');
+  q.oninput=()=>{
+    const s=q.value.trim().toLowerCase(), c=s.length>1?canonSupp(s):'';
+    let any=false;
+    document.querySelectorAll('#sheet .spgrp').forEach(g=>{
+      let n=0;
+      g.querySelectorAll('.spair').forEach(r=>{
+        const a=r.dataset.a, b=r.dataset.b;
+        const hit=!s||a.includes(s)||b.includes(s)||(c&&(a===c||b===c));
+        r.style.display=hit?'':'none'; if(hit) n++;
+      });
+      g.style.display=n?'':'none'; if(n) any=true;
+    });
+    $('#spqNone').style.display=any?'none':'';
+  };
 }
 function prevDayWith(f){
   let d=addD(cur,-1);
