@@ -435,6 +435,18 @@ input[type=search]{-webkit-appearance:none;appearance:none}
 .sr-n{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--accent);
   color:var(--surface);font-size:11.5px;font-weight:700;line-height:20px;text-align:center;cursor:help}
 .sr-n[hidden]{display:none}
+/* серия плитки — слева сверху; пунктир: сегодня ещё не отмечена (17.12.2026) */
+.stk{position:absolute;top:-7px;left:-4px;height:16px;padding:0 4px;border-radius:8px;background:#E69138;color:#fff;
+  font-size:10px;font-weight:700;line-height:16px;box-shadow:0 0 0 2px var(--surface);pointer-events:none}
+.stk.risk{background:var(--surface);color:#E69138;outline:1.5px dashed #E69138;outline-offset:-1.5px}
+.mood-rows{display:flex;flex-direction:column;gap:8px}
+.mood-row{display:flex;align-items:center;gap:10px}.mood-row .bt-lb{width:96px;flex:none;font-size:14px;color:var(--ink-2);margin:0}
+.mood-row .rate{flex:1;display:flex;gap:6px}.mood-row .rate button{flex:1}
+.nudge .btn{flex:none;white-space:nowrap}
+.nudge{display:flex;align-items:center;gap:10px;justify-content:space-between;border:1.5px solid var(--accent);background:var(--accent-soft)}
+.nudge.done{border-width:1px;background:none;padding-top:9px;padding-bottom:9px}
+.lnk{font-size:13px;line-height:1.45;padding:6px 9px;border-radius:9px;background:var(--line-soft);border-left:3px solid #999;margin-top:5px}
+.lnk.lnk-up{border-left-color:#6aa84f}.lnk.lnk-dn{border-left-color:var(--warn)}
 /* «Была тренировка» — такой же кружок со счётом, как у плиток (25.11.2026) */
 .act-n{position:absolute;top:-6px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--accent);
   color:var(--surface);font-size:10.5px;font-weight:700;line-height:18px;text-align:center;box-shadow:0 0 0 2px var(--surface)}
@@ -1941,6 +1953,106 @@ function visaSheet(){
   };
 }
 
+/* ---- Серия плитки (17.12.2026): сколько дней подряд она отмечена, считая
+   от открытого дня. Если в этот день ещё не отмечена, но вчера серия шла —
+   на сегодняшнем дне показываем её пунктиром: отметь, чтобы не прервать. */
+function tileStreak(test,d0=cur){
+  let d=d0, n=0; const done=!!(DB.days[d]&&test(DB.days[d]));
+  if(!done) d=addD(d,-1);
+  while(DB.days[d]&&test(DB.days[d])){n++; d=addD(d,-1)}
+  return {n,done};
+}
+function stkBadge(test){
+  const {n,done}=tileStreak(test);
+  if(n<2||(!done&&cur!==today())) return '';
+  return done?`<span class="stk" title="Серия: ${n} ${plDays(n)} подряд">🔥${n}</span>`
+    :`<span class="stk risk" title="Серия ${n} ${plDays(n)} — отметь сегодня, чтобы не прервать">🔥${n}</span>`;
+}
+
+/* ---- Напоминание подвести итоги (17.12.2026): в воскресенье — недели,
+   в последний день месяца — месяца. Если разбор ИИ не сделан, напоминание
+   висит ещё два дня после конца периода. Показывается только на сегодняшнем дне. */
+function periodNudges(){
+  const T=today(); if(cur!==T) return [];
+  const out=[], adv=DB.advice||{};
+  const wd=pISO(T).getDay();
+  const lastM=addD(T,1).slice(8)==='01', dom=+T.slice(8);
+  if(wd===0) out.push({kind:'w',anchor:T,done:!!adv[aiKey('w',T)],txt:'Воскресенье — подведи итоги недели с ИИ'});
+  else if(wd===1||wd===2){const a=addD(monday(T),-1); if(!adv[aiKey('w',a)]) out.push({kind:'w',anchor:a,done:false,txt:'Итоги прошлой недели ещё не подведены'})}
+  if(lastM) out.push({kind:'m',anchor:T,done:!!adv[aiKey('m',T)],txt:'Последний день месяца — подведи итоги месяца с ИИ'});
+  else if(dom<=2){const a=addD(T.slice(0,8)+'01',-1); if(!adv[aiKey('m',a)]) out.push({kind:'m',anchor:a,done:false,txt:'Итоги прошлого месяца ещё не подведены'})}
+  return out;
+}
+function nudgeMount(){
+  const host=$('#v-day'); if(!host) return;
+  const ns=periodNudges(); if(!ns.length) return;
+  host.insertAdjacentHTML('afterbegin',ns.map((n,i)=>n.done
+    ?`<div class="card nudge done"><div>✅ ${n.kind==='w'?'Итоги недели подведены':'Итоги месяца подведены'}</div>
+       <button class="btn sm ghost" data-nudge="${i}">Открыть</button></div>`
+    :`<div class="card nudge"><div><b>🗓 ${esc(n.txt)}</b><div class="small muted">${esc(aiPeriodLabel(n.kind,n.anchor))}</div></div>
+       <button class="btn sm primary" data-nudge="${i}">Подвести</button></div>`).join(''));
+  host.querySelectorAll('[data-nudge]').forEach(b=>b.onclick=()=>{
+    const n=ns[+b.dataset.nudge]; aiPer={kind:n.kind,anchor:n.anchor}; aiPerSave(); go('life');
+    setTimeout(()=>{const c=$('#aiCard-p'); if(c) c.scrollIntoView({behavior:'smooth',block:'start'})},60);
+  });
+}
+
+/* ---- «Что на что влияет» (17.12.2026): по дням за последние два года
+   сравниваем среднее показателя в дни с отметкой и без неё. Сон и оценка
+   браслета лежат на дне пробуждения, поэтому для них берём следующий день.
+   Показываем заметные различия (≥0,3 стандартного отклонения), минимум по 10 дней
+   в каждой группе. Это связь, а не доказанная причина. */
+function linksCalc(){
+  const T=today(), from=addD(T,-730);
+  const ds=Object.keys(DB.days).filter(d=>isDate(d)&&d>=from&&d<=T&&Object.keys(DB.days[d]||{}).length).sort();
+  const nx=d=>DB.days[addD(d,1)]||{};
+  const targets=[
+    {lb:'сон этой ночью',u:' мин',f:d=>{const h=num(nx(d).sleepH);return h==null?null:h*60},dp:0},
+    {lb:'оценка сна браслетом',u:'',f:d=>num(nx(d).sleepScore),dp:0},
+    {lb:'энергия на следующий день',u:'',f:d=>num(nx(d).energy),dp:1},
+    {lb:'настроение в этот день',u:'',f:d=>num(DB.days[d].mood),dp:1},
+  ];
+  const cs={}; ds.forEach(d=>cs[d]=new Set((DB.days[d].supp||[]).map(canonSupp)));
+  const factors=[{lb:'🏋️ Тренировка',t:x=>!!x.sport}];
+  for(const a of ACTS) if(a.k!=='sport'&&a.k!=='sleepreg'&&a.k!=='hand') factors.push({lb:a.ic+' '+a.lb,t:x=>+x[a.k]>0});
+  factors.push({lb:'👣 8000+ шагов',t:x=>+x.steps>=8000});
+  factors.push({lb:'💼 Рабочий день',t:(x,d)=>isWork(d)});
+  const cnt={}; ds.forEach(d=>cs[d].forEach(n=>{if(n)cnt[n]=(cnt[n]||0)+1}));
+  Object.entries(cnt).filter(([,c])=>c>=15).sort((a,b)=>b[1]-a[1]).slice(0,25)
+    .forEach(([n])=>factors.push({lb:'💊 '+n,t:(x,d)=>cs[d].has(n)}));
+  const out=[];
+  for(const tg of targets){
+    const rows=ds.map(d=>[d,tg.f(d)]).filter(([,v])=>v!=null&&v>0);
+    if(rows.length<20) continue;
+    for(const f of factors){
+      const y=[],n=[];
+      for(const[d,v]of rows) (f.t(DB.days[d],d)?y:n).push(v);
+      if(y.length<10||n.length<10) continue;
+      const m=a=>a.reduce((s,v)=>s+v,0)/a.length, my=m(y), mn=m(n);
+      const vr=a=>{const k=m(a);return a.reduce((s,v)=>s+(v-k)**2,0)/(a.length-1)};
+      const sd=Math.sqrt(((y.length-1)*vr(y)+(n.length-1)*vr(n))/(y.length+n.length-2));
+      if(!sd) continue;
+      const e=(my-mn)/sd;
+      if(Math.abs(e)>=0.3) out.push({f:f.lb,tg,diff:my-mn,e,ny:y.length,nn:n.length});
+    }
+  }
+  return {out:out.sort((a,b)=>Math.abs(b.e)-Math.abs(a.e)),
+    moodDays:ds.filter(d=>DB.days[d].energy||DB.days[d].mood).length};
+}
+function linksHtml(){
+  const {out,moodDays}=linksCalc();
+  const fmt=(v,dp)=>(v>0?'+':'−')+Math.abs(v).toFixed(dp).replace('.',',');
+  const line=r=>`<div class="lnk ${r.diff>0?'lnk-up':'lnk-dn'}"><b>${esc(r.f)}</b> → ${esc(r.tg.lb)}: <b>${fmt(r.diff,r.tg.dp)}${r.tg.u}</b>
+    <span class="muted">(дней с отметкой ${r.ny}, без ${r.nn})</span></div>`;
+  const top=out.slice(0,10), more=out.slice(10,30);
+  return `<div class="card" id="linksCard">
+    <h2>🔍 Что на что влияет <span class="right">2 года</span></h2>
+    <div class="small muted">Сравнение дней с отметкой и без неё. Показаны заметные различия; это связь, не обязательно причина.</div>
+    <div style="margin-top:10px">${top.length?top.map(line).join(''):'<div class="empty">Пока мало данных для выводов</div>'}</div>
+    ${more.length?`<details style="margin-top:8px"><summary class="small">Ещё ${more.length}</summary>${more.map(line).join('')}</details>`:''}
+    ${moodDays<20?`<div class="small muted" style="margin-top:10px">⚡ Энергия и настроение: отмечено ${moodDays} ${plDays(moodDays)}. Связи с ними появятся примерно через 3 недели отметок.</div>`:''}
+  </div>`;
+}
 function rDay(){
   const x=day(cur), isT=cur===today(), sc=score(cur);
   const prev=prevDayWith('supp');
@@ -2009,7 +2121,7 @@ function rDay(){
     <h2>🏋️ Спорт</h2>
     <div class="seg" id="spt">
       <button data-v="0" class="${!x.sport?'on':''}">Не было</button>
-      <button data-v="1" class="${x.sport?'on':''}" style="position:relative">Была тренировка${x.sport?'<span class="act-n" aria-label="плюс 1 к баллу">1</span>':''}</button>
+      <button data-v="1" class="${x.sport?'on':''}" style="position:relative">Была тренировка${x.sport?'<span class="act-n" aria-label="плюс 1 к баллу">1</span>':''}${stkBadge(x=>!!x.sport)}</button>
     </div>
     ${x.sport?`<div class="grid2" style="margin-top:12px">${EXS.map(([n,ph])=>
       `<label class="fld"><span>${n}</span><input type="text" class="exi" data-n="${n}" value="${esc((x.ex||{})[n]||'')}" placeholder="${ph}"></label>`).join('')}</div>`:''}
@@ -2022,9 +2134,19 @@ function rDay(){
         <div class="ghd">${g.g}</div>
         <div class="acts">${g.items.filter(a=>!a.hide).map(a=>{
           const v=+x[a.k]||0;
-          return `<button class="act ${v?'on':''}${a.auto?' auto':''}" data-k="${a.k}"${a.hint?` title="${esc(a.hint)}"`:''}><span class="n">${v||''}</span>
+          return `<button class="act ${v?'on':''}${a.auto?' auto':''}" data-k="${a.k}"${a.hint?` title="${esc(a.hint)}"`:''}><span class="n">${v||''}</span>${stkBadge(x=>+x[a.k]>0)}
             <div class="ic">${a.ic}</div><div class="lb">${a.lb}</div></button>`}).join('')}</div>
       </div>`).join('')}</div>
+  </div>
+
+  <div class="card">
+    <h2>⚡ Состояние дня <span class="right">тап ещё раз — снять</span></h2>
+    <div class="mood-rows">
+      <div class="mood-row"><span class="bt-lb">Энергия</span>
+        <div class="rate" id="rEn">${[1,2,3,4,5].map(i=>`<button data-v="${i}" class="${x.energy===i?'on':''}">${i}</button>`).join('')}</div></div>
+      <div class="mood-row"><span class="bt-lb">Настроение</span>
+        <div class="rate" id="rMd">${[1,2,3,4,5].map(i=>`<button data-v="${i}" class="${x.mood===i?'on':''}">${i}</button>`).join('')}</div></div>
+    </div>
   </div>
 
   <div class="card">
@@ -2040,6 +2162,7 @@ function rDay(){
   </div>`;
   bindDay();
   aiMount('d');
+  nudgeMount();
 }
 /* Компактный бейдж рядом с датой: значок и короткая подпись.
    Тап переключает, долгое нажатие возвращает день к графику. */
@@ -2378,6 +2501,10 @@ function bindDay(){
   ['pointerup','pointerleave','pointercancel'].forEach(ev=>wb.addEventListener(ev,()=>clearTimeout(wT)));
   $('#sq').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;
     const v=+b.dataset.v; if(x.slept===v) delete x.slept; else x.slept=v; save(); rDay()};
+  /* «Состояние дня» (17.12.2026): энергия и настроение 1–5, в балл не идут */
+  [['#rEn','energy'],['#rMd','mood']].forEach(([id,k])=>{const el=$(id); if(el) el.onclick=e=>{
+    const b=e.target.closest('[data-v]');if(!b)return;
+    const v=+b.dataset.v; if(x[k]===v) delete x[k]; else x[k]=v; save(); rDay()}});
   /* пустое поле — ключ удаляем, а не пишем undefined: иначе стёртый день
      не считается пустым и остаётся в базе */
   const setNum=(k,v)=>{const n=+v; if(n>0) x[k]=n; else delete x[k]; save()};
@@ -3002,6 +3129,7 @@ function rLife(){
     <button class="btn sm" id="shiftOpen" style="margin-top:11px">📅 График смен${shiftCfg()?' '+shiftName():''}</button>
   </div>
   ${lifeGrid()}
+  ${linksHtml()}
   <div class="card"><h2>Топ добавок за 90 дней</h2>${topSupp()}</div>`;
   aiMount('p');
   $('#shiftOpen').onclick=shiftCalendarSheet;
@@ -4859,6 +4987,8 @@ function aiDayLine(d,withText,noSteps,dayOk){
   if(x.pulse) p.push('пульс мин '+x.pulse);
   if(x.restHr) p.push('пульс покоя '+x.restHr);
   if(x.weight) p.push('вес '+x.weight);
+  if(x.energy) p.push('энергия '+x.energy+'/5');
+  if(x.mood) p.push('настроение '+x.mood+'/5');
   if(x.steps&&!noSteps) p.push('шаги '+x.steps);
   if(String(x.diet||'').trim()) p.push('питание: '+String(x.diet).trim().replace(/\s+/g,' '));
   if(x.sport){
@@ -4884,7 +5014,7 @@ function aiStats(days,noSteps){
     `средний балл ${has.length?r1(avg(has.map(score))):'—'}`,
     `сон ${a(x=>x.sleepH)} ч`, `оценка сна браслетом ${a(x=>x.sleepScore)}`,
     `глубокий ${a(x=>x.deepMin)} мин`, `пульс мин ${a(x=>x.pulse)}`, `пульс покоя ${a(x=>x.restHr)}`,
-    `вес ${a(x=>x.weight)}`, ...(noSteps?[]:[`шаги ${a(x=>x.steps)}`]),
+    `вес ${a(x=>x.weight)}`, `энергия ${a(x=>x.energy)}/5`, `настроение ${a(x=>x.mood)}/5`, ...(noSteps?[]:[`шаги ${a(x=>x.steps)}`]),
     `тренировок ${has.filter(d=>DB.days[d].sport).length}`,
     ...AI_ACTS.map(k=>{const n=has.filter(d=>+DB.days[d][k.k]).length;return n?`${k.lb}: ${n} дн`:''}).filter(Boolean)
   ].join('; ');
