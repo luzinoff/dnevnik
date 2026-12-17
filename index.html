@@ -439,6 +439,9 @@ input[type=search]{-webkit-appearance:none;appearance:none}
 .stk{position:absolute;top:-7px;left:-4px;height:16px;padding:0 4px;border-radius:8px;background:#E69138;color:#fff;
   font-size:10px;font-weight:700;line-height:16px;box-shadow:0 0 0 2px var(--surface);pointer-events:none}
 .stk.risk{background:var(--surface);color:#E69138;outline:1.5px dashed #E69138;outline-offset:-1.5px}
+/* серия «Режима сна» в заголовке «Тело и сон» — в строку, рядом с кружком «1» (17.12.2026) */
+.sr-box .stk{position:static;display:inline-block;height:20px;line-height:20px;border-radius:10px;padding:0 6px;font-size:11px;box-shadow:none}
+#sleepStk:empty{display:none}
 .mood-rows{display:flex;flex-direction:column;gap:8px}
 .mood-row{display:flex;align-items:center;gap:10px}.mood-row .bt-lb{width:96px;flex:none;font-size:14px;color:var(--ink-2);margin:0}
 .mood-row .rate{flex:1;display:flex;gap:6px}.mood-row .rate button{flex:1}
@@ -2077,7 +2080,7 @@ function rDay(){
   $('#v-day').innerHTML=`
 
   <div class="card">
-    <h2 id="sleepH2">😴 Тело и сон <span class="sr-box"><span class="sr-n" id="sleepTot" title="Режим сна соблюдён: ${esc(sleepRegTxt())} — +1 к баллу"${x.sleepreg?'':' hidden'}>1</span><button class="btn ghost sm sr-set" id="srSet" title="Режим сна: ${esc(sleepRegTxt())} — настроить" aria-label="Настроить режим сна">⚙</button></span></h2>
+    <h2 id="sleepH2">😴 Тело и сон <span class="sr-box"><span id="sleepStk">${stkBadge(d=>!!d.sleepreg)}</span><span class="sr-n" id="sleepTot" title="Режим сна соблюдён: ${esc(sleepRegTxt())} — +1 к баллу"${x.sleepreg?'':' hidden'}>1</span><button class="btn ghost sm sr-set" id="srSet" title="Режим сна: ${esc(sleepRegTxt())} — настроить" aria-label="Настроить режим сна">⚙</button></span></h2>
     <div class="body-top">
       <div class="bt-col fix"><span class="bt-lb">Оценка сна</span>
         <div class="rate" id="sq">${[1,2,3,4,5].map(i=>`<button data-v="${i}" class="${x.slept===i?'on':''}">${i}</button>`).join('')}</div></div>
@@ -2526,6 +2529,7 @@ function bindDay(){
     save();
     /* кружок «Режим сна» в заголовке: save() уже пересчитал x.sleepreg */
     $('#sleepTot').hidden=!x.sleepreg;
+    $('#sleepStk').innerHTML=stkBadge(d=>!!d.sleepreg);   // серия режима сна (17.12.2026)
   };
   $('#bd').onchange=sleepIn; $('#rs').onchange=sleepIn;
   /* удержание заголовка «Тело и сон» — пороги «Режима сна» (02.12.2026) */
