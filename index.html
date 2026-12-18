@@ -443,7 +443,7 @@ input[type=search]{-webkit-appearance:none;appearance:none}
 .sr-box .stk{position:static;display:inline-block;height:20px;line-height:20px;border-radius:10px;padding:0 6px;font-size:11px;box-shadow:none}
 #sleepStk:empty{display:none}
 .mood-rows{display:flex;flex-direction:column;gap:8px}
-.mood-row{display:flex;align-items:center;gap:10px}.mood-row .bt-lb{width:96px;flex:none;font-size:14px;color:var(--ink-2);margin:0}
+.mood-row{display:flex;align-items:center;gap:10px}.mood-row .bt-lb{width:116px;flex:none;font-size:14px;color:var(--ink-2);margin:0}
 .mood-row .rate{flex:1;display:flex;gap:6px}.mood-row .rate button{flex:1}
 .nudge .btn{flex:none;white-space:nowrap}
 .nudge{display:flex;align-items:center;gap:10px;justify-content:space-between;border:1.5px solid var(--accent);background:var(--accent-soft)}
@@ -2014,6 +2014,7 @@ function linksCalc(){
     {lb:'оценка сна браслетом',u:'',f:d=>num(nx(d).sleepScore),dp:0},
     {lb:'энергия на следующий день',u:'',f:d=>num(nx(d).energy),dp:1},
     {lb:'настроение в этот день',u:'',f:d=>num(DB.days[d].mood),dp:1},
+    {lb:'продуктивность в этот день',u:'',f:d=>num(DB.days[d].prod),dp:1},
   ];
   const cs={}; ds.forEach(d=>cs[d]=new Set((DB.days[d].supp||[]).map(canonSupp)));
   const factors=[{lb:'🏋️ Тренировка',t:x=>!!x.sport}];
@@ -2040,7 +2041,7 @@ function linksCalc(){
     }
   }
   return {out:out.sort((a,b)=>Math.abs(b.e)-Math.abs(a.e)),
-    moodDays:ds.filter(d=>DB.days[d].energy||DB.days[d].mood).length};
+    moodDays:ds.filter(d=>DB.days[d].energy||DB.days[d].mood||DB.days[d].prod).length};
 }
 function linksHtml(){
   const {out,moodDays}=linksCalc();
@@ -2053,7 +2054,7 @@ function linksHtml(){
     <div class="small muted">Сравнение дней с отметкой и без неё. Показаны заметные различия; это связь, не обязательно причина.</div>
     <div style="margin-top:10px">${top.length?top.map(line).join(''):'<div class="empty">Пока мало данных для выводов</div>'}</div>
     ${more.length?`<details style="margin-top:8px"><summary class="small">Ещё ${more.length}</summary>${more.map(line).join('')}</details>`:''}
-    ${moodDays<20?`<div class="small muted" style="margin-top:10px">⚡ Энергия и настроение: отмечено ${moodDays} ${plDays(moodDays)}. Связи с ними появятся примерно через 3 недели отметок.</div>`:''}
+    ${moodDays<20?`<div class="small muted" style="margin-top:10px">⚡ Энергия, настроение и продуктивность: отмечено ${moodDays} ${plDays(moodDays)}. Связи с ними появятся примерно через 3 недели отметок.</div>`:''}
   </div>`;
 }
 function rDay(){
@@ -2149,6 +2150,8 @@ function rDay(){
         <div class="rate" id="rEn">${[1,2,3,4,5].map(i=>`<button data-v="${i}" class="${x.energy===i?'on':''}">${i}</button>`).join('')}</div></div>
       <div class="mood-row"><span class="bt-lb">Настроение</span>
         <div class="rate" id="rMd">${[1,2,3,4,5].map(i=>`<button data-v="${i}" class="${x.mood===i?'on':''}">${i}</button>`).join('')}</div></div>
+      <div class="mood-row"><span class="bt-lb">Продуктивность</span>
+        <div class="rate" id="rPr">${[1,2,3,4,5].map(i=>`<button data-v="${i}" class="${x.prod===i?'on':''}">${i}</button>`).join('')}</div></div>
     </div>
   </div>
 
@@ -2504,8 +2507,9 @@ function bindDay(){
   ['pointerup','pointerleave','pointercancel'].forEach(ev=>wb.addEventListener(ev,()=>clearTimeout(wT)));
   $('#sq').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;
     const v=+b.dataset.v; if(x.slept===v) delete x.slept; else x.slept=v; save(); rDay()};
-  /* «Состояние дня» (17.12.2026): энергия и настроение 1–5, в балл не идут */
-  [['#rEn','energy'],['#rMd','mood']].forEach(([id,k])=>{const el=$(id); if(el) el.onclick=e=>{
+  /* «Состояние дня» (17.12.2026): энергия и настроение 1–5, в балл не идут;
+     19.12.2026 — субъективная продуктивность дня prod 1–5, тоже вне балла */
+  [['#rEn','energy'],['#rMd','mood'],['#rPr','prod']].forEach(([id,k])=>{const el=$(id); if(el) el.onclick=e=>{
     const b=e.target.closest('[data-v]');if(!b)return;
     const v=+b.dataset.v; if(x[k]===v) delete x[k]; else x[k]=v; save(); rDay()}});
   /* пустое поле — ключ удаляем, а не пишем undefined: иначе стёртый день
@@ -4993,6 +4997,7 @@ function aiDayLine(d,withText,noSteps,dayOk){
   if(x.weight) p.push('вес '+x.weight);
   if(x.energy) p.push('энергия '+x.energy+'/5');
   if(x.mood) p.push('настроение '+x.mood+'/5');
+  if(x.prod) p.push('продуктивность '+x.prod+'/5');
   if(x.steps&&!noSteps) p.push('шаги '+x.steps);
   if(String(x.diet||'').trim()) p.push('питание: '+String(x.diet).trim().replace(/\s+/g,' '));
   if(x.sport){
@@ -5018,7 +5023,7 @@ function aiStats(days,noSteps){
     `средний балл ${has.length?r1(avg(has.map(score))):'—'}`,
     `сон ${a(x=>x.sleepH)} ч`, `оценка сна браслетом ${a(x=>x.sleepScore)}`,
     `глубокий ${a(x=>x.deepMin)} мин`, `пульс мин ${a(x=>x.pulse)}`, `пульс покоя ${a(x=>x.restHr)}`,
-    `вес ${a(x=>x.weight)}`, `энергия ${a(x=>x.energy)}/5`, `настроение ${a(x=>x.mood)}/5`, ...(noSteps?[]:[`шаги ${a(x=>x.steps)}`]),
+    `вес ${a(x=>x.weight)}`, `энергия ${a(x=>x.energy)}/5`, `настроение ${a(x=>x.mood)}/5`, `продуктивность ${a(x=>x.prod)}/5`, ...(noSteps?[]:[`шаги ${a(x=>x.steps)}`]),
     `тренировок ${has.filter(d=>DB.days[d].sport).length}`,
     ...AI_ACTS.map(k=>{const n=has.filter(d=>+DB.days[d][k.k]).length;return n?`${k.lb}: ${n} дн`:''}).filter(Boolean)
   ].join('; ');
