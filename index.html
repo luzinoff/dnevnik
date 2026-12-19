@@ -109,7 +109,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--accent);background:va
 textarea{resize:vertical;min-height:90px;line-height:1.6}
 /* поле «Дневника дня» — в 1,5 раза выше остальных (24.11.2026) */
 #nt{min-height:135px}
-#gt{min-height:135px}
+#goodTa{min-height:135px}
 .btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;
   padding:9px 14px;font-weight:500;font-size:14px;transition:.15s}
 .btn:hover{background:var(--surface-2)}
@@ -2186,7 +2186,7 @@ function rDay(){
 
   <div class="card">
     <h2>☀️ Хорошее</h2>
-    <textarea id="gt" class="good-ta" placeholder="Что хорошего было: победы, благодарности, добрые дела">${esc(x.goodNote||'')}</textarea>
+    <textarea id="goodTa" class="good-ta" placeholder="Что хорошего было: победы, благодарности, добрые дела">${esc(x.goodNote||'')}</textarea>
     <div class="small muted" style="margin-top:6px">Сюда же пишет плитка «Хорошее»</div>
   </div>`;
   bindDay();
@@ -2607,7 +2607,7 @@ function bindDay(){
      иначе его отложенное сохранение затёрло бы строку, дописанную плиткой */
   const flushNote=()=>{const n=$('#nt'); if(n&&n._t){clearTimeout(n._t); n._t=null;
     const v=n.value.trim(); v?x.note=v:delete x.note}
-    const g=$('#gt'); if(g&&g._t){clearTimeout(g._t); g._t=null;
+    const g=$('#goodTa'); if(g&&g._t){clearTimeout(g._t); g._t=null;
     const v=g.value.trim(); v?x.goodNote=v:delete x.goodNote}};
   const bump=(k,dir)=>{
     const ak=ACTS.find(t=>t.k===k);
@@ -2643,9 +2643,12 @@ function bindDay(){
   const nt=$('#nt');
   nt.oninput=()=>{clearTimeout(nt._t);nt._t=setTimeout(()=>{nt._t=null;
     const v=nt.value.trim(); v?x.note=v:delete x.note; save();},600)};
-  const gt=$('#gt');
+  const gt=$('#goodTa');
   if(gt) gt.oninput=()=>{clearTimeout(gt._t);gt._t=setTimeout(()=>{gt._t=null;
-    const v=gt.value.trim(); v?x.goodNote=v:delete x.goodNote; save();},600)};
+    const v=gt.value.trim(); v?x.goodNote=v:delete x.goodNote;
+    /* запись в «Хорошем» сама ставит плитку (20.12.2026, просьба Олега); перерисовку дня не делаем, чтобы не сбить ввод */
+    if(v&&!(+x.good)){ x.good=1; const b=$('#acts [data-k="good"]'); if(b){b.classList.add('on'); const n=b.querySelector('.n'); if(n) n.textContent='1'} }
+    save();},600)};
 }
 /* Плитка с вопросом (ask в ACT_GROUPS): после нажатия — короткая строка,
    которая дописывается в запись дня как «значок текст». Пропуск или
@@ -2666,7 +2669,7 @@ function actAsk(a,x,undo){
   const ok=()=>{const t=inp.value.trim().replace(/\s+/g,' ');
     /* с 24.11.2026 строка — только значок и текст: «👥 Бегал с ребятами» */
     /* «Хорошее» пишет в своё поле goodNote под «Дневником дня» (16.12.2026) */
-    if(t&&a.k==='good'){ const g=$('#gt'); if(g&&g._t){clearTimeout(g._t);g._t=null;const v=g.value.trim();v?x.goodNote=v:delete x.goodNote}
+    if(t&&a.k==='good'){ const g=$('#goodTa'); if(g&&g._t){clearTimeout(g._t);g._t=null;const v=g.value.trim();v?x.goodNote=v:delete x.goodNote}
       x.goodNote=x.goodNote?String(x.goodNote).replace(/\s+$/,'')+'\n'+t:t; save(); toast('Записано в «Хорошее»') }
     else if(t){ const line=`${a.ic} ${t}`;
       x.note=x.note?String(x.note).replace(/\s+$/,'')+'\n'+line:line; save(); toast('Записано в дневник дня') }
