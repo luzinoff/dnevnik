@@ -550,6 +550,29 @@ html[data-theme="dark"] .hero-chip.bad{background:#4a2c26}
 .hero-perk.t4{border-color:#8a63d2;box-shadow:inset 0 0 0 1px #8a63d2}
 .hero-ev{display:flex;gap:10px;align-items:center;padding:8px 2px;font-size:13px}
 .hero-ev .ed{color:var(--ink-3);width:70px;flex:none;font-size:12px}
+/* «Сюжет жизни» (19.12.2026): журнал квестов, ачивки, главы, ретроспектива */
+.hero-jq,.hero-ch{width:100%;display:flex;gap:10px;align-items:center;padding:9px 2px;border:0;border-bottom:1px solid var(--line-soft);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.hero-jq:last-of-type,.hero-ch:last-of-type{border-bottom:0}
+.hero-jq .jqi{font-size:20px;width:28px;text-align:center;flex:none}
+.hero-jq .jqt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.hero-jq .jqn{font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.hero-jq .jqs{font-size:12px;color:var(--ink-3)}
+.hero-jq .jqx{font-size:12px;color:var(--accent);font-weight:700;flex:none}
+.hero-jq .bar{height:5px;margin-top:3px}
+.hero-jq.q-main{background:linear-gradient(90deg,rgba(212,167,44,.13),transparent 70%);border-radius:10px;padding-left:6px}
+.hero-jq.done .jqn{color:var(--ink-3);text-decoration:line-through}
+.hero-ach{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+.hero-achi{border:2px solid #d4a72c;border-radius:4px;box-shadow:3px 3px 0 #d4a72c55;padding:9px 6px;background:var(--surface-2);color:inherit;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center}
+.hero-achi .ai{font-size:26px}.hero-achi .an{font-size:12px;font-weight:600;overflow-wrap:anywhere}.hero-achi .ad{font-size:11px;color:var(--ink-3)}
+.hero-ch .chy{width:74px;flex:none;font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.hero-ch .chi{font-size:20px;flex:none}
+.hero-ch .cht{flex:1;display:flex;flex-direction:column;gap:2px;font-size:14px}.hero-ch .cht span{font-size:12px;color:var(--ink-2)}
+.hero-retro{border-left:3px dashed var(--line);margin-left:6px;padding-left:12px}
+.hr-y{position:relative;padding:6px 0 10px}
+.hr-y:before{content:'';position:absolute;left:-19px;top:10px;width:11px;height:11px;background:var(--accent);box-shadow:2px 2px 0 var(--line)}
+.hr-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.hr-h b{font-family:ui-monospace,Menlo,monospace;font-size:16px}.hr-h span{font-size:12px;color:var(--ink-3)}
+.hr-c,.hr-m,.hr-n{font-size:13px;margin-top:3px}.hr-m{font-weight:600}.hr-n{color:var(--ink-2)}
+.qf{border-top:1px solid var(--line-soft);padding-top:10px;margin-top:2px}
 .hero-mbars{display:flex;align-items:flex-end;gap:3px;height:72px;margin:12px 0 4px}
 .hero-mbars i{flex:1;background:var(--accent);border-radius:3px 3px 0 0;min-height:2px;opacity:.85}
 /* Портфолио (22.11.2026): документы, награды и книги */
@@ -1204,7 +1227,7 @@ const DEF_CFG={theme:'light',clientId:'',fileId:'',cloudSeen:'',everSignedIn:fal
    облако, «Экспорт JSON»). Раньше они лежали здесь текстом; архив прежнего
    содержимого — файл «итоги-месяцев-2022-2026.json» в папке проекта. */
 const LIFE_SUMMARIES={};
-const BLANK=()=>({days:{},goals:[],notes:{},supps:[],sec:{},secDel:{},lifeSummaries:{},portfolio:[],updated:0});
+const BLANK=()=>({days:{},goals:[],notes:{},supps:[],sec:{},secDel:{},lifeSummaries:{},portfolio:[],chapters:[],updated:0});
 let DB=BLANK(), CFG={...DEF_CFG}, cur=today(), tab='day';
 let dq='', gfilter='', nsec='';
 /* Разделы можно переименовать, добавить и удалить, поэтому активный фильтр
@@ -2942,7 +2965,7 @@ function todoDone(x,on){
     x.done=true; x.doneAt=Date.now(); x.doneDay=t; delete x.maybe;
     if(x.rep&&!DB.goals.some(g=>g.from===x.id)){
       const nx={id:uid(),text:x.text,scope:TODO,done:false,created:t,due:todoNext(x.due,x.rep),rep:x.rep,from:x.id};
-      if(x.at) nx.at=x.at; if(x.tile) nx.tile=x.tile; if(x.rem) nx.rem=[...x.rem]; if(x.place) nx.place=x.place; if(x.info) nx.info=x.info;
+      if(x.at) nx.at=x.at; if(x.tile) nx.tile=x.tile; if(x.q) nx.q=x.q; if(x.qs) nx.qs=[...x.qs]; if(x.qp) nx.qp=x.qp; if(x.rem) nx.rem=[...x.rem]; if(x.place) nx.place=x.place; if(x.info) nx.info=x.info;
       DB.goals.unshift(nx);
     }
     return;
@@ -3016,7 +3039,7 @@ function rGoals(){
     <div class="row" style="margin-bottom:7px;gap:4px">
     <button class="pill gtg ${x.done?'on':''}" data-id="${x.id}" style="flex:1;margin:0">
       <span class="box"><svg viewBox="0 0 24 24"><path d="M4 12l6 6L20 6"/></svg></span>
-      <span class="nm"><span style="${x.done?'opacity:.55;text-decoration:line-through':''}">${esc(x.text)}</span>${x.scope===TODO&&x.maybe&&!x.done?'<span class="tdmb">❔ под вопросом, не записан</span>':''}${x.scope===TODO&&x.info?`<span class="tdinf">${esc(x.info)}</span>`:''}${x.scope===TODO&&(x.due||x.tile||x.rep)?`<span class="tdm${todoLate(x)?' late':''}">${[x.due?'⏰ '+todoWhen(x):'',todoTile(x.tile)?todoTile(x.tile).ic+' '+todoTile(x.tile).lb:'',x.rep?'🔁':'',x.rem&&x.at?'🔔'+x.rem.length:''].filter(Boolean).join(' · ')}${x.place?' · '+todoPlace(x):''}</span>`:''}</span>
+      <span class="nm"><span style="${x.done?'opacity:.55;text-decoration:line-through':''}">${qBadge(x)}${esc(x.text)}</span>${x.scope===TODO&&x.maybe&&!x.done?'<span class="tdmb">❔ под вопросом, не записан</span>':''}${x.scope===TODO&&x.info?`<span class="tdinf">${esc(x.info)}</span>`:''}${x.scope===TODO&&(x.due||x.tile||x.rep)?`<span class="tdm${todoLate(x)?' late':''}">${[x.due?'⏰ '+todoWhen(x):'',todoTile(x.tile)?todoTile(x.tile).ic+' '+todoTile(x.tile).lb:'',x.rep?'🔁':'',x.rem&&x.at?'🔔'+x.rem.length:''].filter(Boolean).join(' · ')}${x.place?' · '+todoPlace(x):''}</span>`:''}</span>
     </button>
     <button class="btn ghost ged" data-id="${x.id}" title="Изменить" style="flex:none">✎</button>
     </div>`).join(''):'<div class="empty">Целей нет</div>'}
@@ -3028,7 +3051,7 @@ function rGoals(){
     if(!e.target.closest('.box')){editGoal(b.dataset.id);return}
     const x=DB.goals.find(y=>y.id===b.dataset.id);
     if(x.scope===TODO){todoDone(x,!x.done); save(); rGoals(); toast(x.done?'Сделано — записано в дневник дня':'Отметка снята')}
-    else{x.done=!x.done; save(); rGoals()}});
+    else{goalMark(x,!x.done); save(); rGoals(); if(x.done&&qKind(x)) toast(`${QK[qKind(x)].ic} Квест выполнен: +${heroNum(QK[qKind(x)].xp)} опыта`)}});
   $$('.ged').forEach(b=>b.onclick=()=>editGoal(b.dataset.id));
   if(gfilter===HG_TAB) return;
   $('#gAdd').onclick=()=>{
@@ -3036,13 +3059,15 @@ function rGoals(){
       <label class="fld" style="margin-bottom:12px"><span>Текст</span><input type="text" id="gt"></label>
       <label class="fld" style="margin-bottom:16px"><span>Раздел</span><select id="gs">${SCOPES().map(([k,n])=>`<option value="${k}"${k===gfilter?' selected':''}>${n}</option>`).join('')}</select></label>
       ${todoFields({})}
+      ${questFields({})}
       <div class="row"><button class="btn" data-close style="flex:1">Отмена</button>
         <button class="btn primary" id="gok" style="flex:1">Добавить</button></div>`);
     setTimeout(()=>$('#gt').focus(),80);
-    const tdShow=()=>{$('#tdF').style.display=$('#gs').value===TODO?'':'none'}; tdShow(); $('#gs').onchange=tdShow; todoBind();
+    const tdShow=()=>{$('#tdF').style.display=$('#gs').value===TODO?'':'none'}; tdShow(); $('#gs').onchange=tdShow; todoBind(); questBind();
     $('#gok').onclick=()=>{const t=$('#gt').value.trim();if(!t)return toast('Пусто');
       const ng={id:uid(),text:t,scope:$('#gs').value,done:false,created:today()};
       if(ng.scope===TODO) todoRead(ng);
+      questRead(ng);
       DB.goals.unshift(ng);
       save();closeSheet();rGoals()};
   };
@@ -3083,13 +3108,15 @@ function editGoal(id){
       <input type="text" id="gt" value="${esc(x.text)}"></label>
     ${typeFields('goals',x.scope)}
     ${todoFields(x)}
+    ${questFields(x)}
     <div class="row"><button class="btn danger" id="gdel">Удалить</button>
       <span class="spacer"></span>
       <button class="btn" data-close>Отмена</button>
       <button class="btn primary" id="gok">Сохранить</button></div>`);
   bindTypeFields('goals',x.scope);
   const tdShow=()=>{$('#tdF').style.display=$('#ekind').value==='goals'&&$('#esec').value===TODO?'':'none'};
-  tdShow(); todoBind(); $('#esec').addEventListener('change',tdShow); $('#ekind').addEventListener('change',tdShow);
+  tdShow(); todoBind(); questBind(); $('#esec').addEventListener('change',tdShow); $('#ekind').addEventListener('change',tdShow);
+  const qShow=()=>{$('#qF').style.display=$('#ekind').value==='goals'?'':'none'}; qShow(); $('#ekind').addEventListener('change',qShow);
   $('#gdel').onclick=()=>{
     if(!confirm('Удалить цель?'))return;
     DB.goals=DB.goals.filter(y=>y.id!==id); save(); closeSheet(); rGoals();
@@ -3101,7 +3128,8 @@ function editGoal(id){
       const moved = to!==x.scope;
       x.text=t; x.scope=to;
       if(to===TODO) todoRead(x); else todoClear(x);
-      save(); closeSheet(); rGoals();
+      questRead(x);
+      save(); closeSheet(); if(tab==='hero') rHero(); else rGoals();
       if(moved) movedToast('goals',to);
       return;
     }
@@ -3375,7 +3403,9 @@ function heroStreak(test){
   return {best,cur};
 }
 function heroCalc(){
-  const {ev,info}=heroExt(), T=today();
+  const {ev,info}=heroExt(), T=today(), QD=heroQuestData();
+  for(const d in QD.ev){const e=ev[d]=ev[d]||{};for(const k in QD.ev[d]) e[k]=(e[k]||0)+QD.ev[d][k]}
+  const yXP={};
   const all=[...new Set([...Object.keys(DB.days),...Object.keys(ev)])].filter(d=>isDate(d)&&d<=T).sort();
   const d30=addD(T,-29), d14=addD(T,-13), d104=addD(T,-103), curM=T.slice(0,7);
   const S={}; HERO_SK.forEach(s=>S[s.k]={xp:0,xp30:0,xpT:0,xp14:0,prev90:0,months:{}});
@@ -3390,7 +3420,7 @@ function heroCalc(){
       s.xp+=v; s.months[mk]=(s.months[mk]||0)+v;
       if(d>=d30) s.xp30+=v; if(d===T) s.xpT+=v;
       if(d>=d14) s.xp14+=v; else if(d>=d104) s.prev90+=v;
-      if(k!=='rom') tot+=v;
+      if(k!=='rom'){tot+=v; yXP[d.slice(0,4)]=(yXP[d.slice(0,4)]||0)+v}
       const n=heroLvl(s.xp,HERO_SKB); if(n>lv[k]){lv[k]=n;events.push({d,k,n})}
     }
     const n=heroLvl(tot,HERO_HB); if(n>hl){hl=n;events.push({d,k:'',n})}
@@ -3417,12 +3447,14 @@ function heroCalc(){
     const f=v=>s.ref>0?clamp(Math.round(v/s.ref*100),0,100):(v>0?100:0);
     s.form=f(s.xp30); s.formY=f(s.xp30-s.xpT); /* formY — без сегодняшнего дня: по ней выбираются квесты */
   }
-  Object.assign(C,info,{bestSport:heroStreak(x=>!!x.sport).best,bestMedit:heroStreak(x=>+x.medit>0).best});
+  QD.mains.forEach(g=>events.push({d:qDay(g),k:'q',g}));
+  events.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+  Object.assign(C,info,QD.C,{bestSport:heroStreak(x=>!!x.sport).best,bestMedit:heroStreak(x=>+x.medit>0).best});
   const lvl=heroLvl(tot,HERO_HB);
   const core=HERO_SK.filter(s=>!s.hidden&&S[s.k].xp>0).sort((a,b)=>S[b.k].form-S[a.k].form||S[b.k].xp30-S[a.k].xp30);
   const t1=core[0], t2=core[1];
   const cls=!t1||!S[t1.k].form?'Новичок':t2&&S[t2.k].form?`${t2.a} ${t1.n.toLowerCase()}`:t1.n;
-  return {S,C,info,tot,lvl,lo:heroNeed(lvl,HERO_HB),hi:heroNeed(lvl+1,HERO_HB),events,cls,ava:t1?t1.ic:'🧑',t1};
+  return {S,C,info,tot,lvl,lo:heroNeed(lvl,HERO_HB),hi:heroNeed(lvl+1,HERO_HB),events,cls,ava:t1?t1.ic:'🧑',t1,QD,yXP};
 }
 /* ---- состояния: баффы и дебаффы по последним дням ---- */
 function heroStatus(H){
@@ -3488,7 +3520,11 @@ const HERO_PERKS=[
  ['🔬','Чекап','дней со сданными анализами',C=>C.labs,[5,15,30,60],'med'],
  ['🐷','Копилка','месяцев с нормой сбережений от 20%',C=>C.sav20,[1,3,6,12],'bud'],
  ['🧾','Бухгалтер','дней учёта в Бюджете',C=>C.budDays,[30,100,200,365],'bud'],
- ['💐','Сердцеед','свиданий',C=>C.dating,[5,15,30,60],'rom']
+ ['💐','Сердцеед','свиданий',C=>C.dating,[5,15,30,60],'rom'],
+ ['🔹','Побочные квесты','побочных квестов',C=>C.qSide,[10,50,200,500]],
+ ['⭐','Важные квесты','важных квестов',C=>C.qImp,[1,5,15,40]],
+ ['👑','Сюжет','главных квестов',C=>C.qMain,[1,3,5,10]],
+ ['⚡','Продуктивная неделя','квестов за лучшую неделю',C=>C.qWeek,[10,15,25,40]]
 ];
 const HERO_TIER=['не открыт','бронза','серебро','золото','легенда'];
 /* Подробности перка по нажатию (10.12.2026): что считается, ступени, темп за
@@ -3514,7 +3550,11 @@ const HERO_PERK_INFO={
  'Чекап':{how:'Разные даты сданных анализов из Медкарты.'},
  'Копилка':{how:'Месяцы в Бюджете, где траты с категорией «В накопления» составили от 20% доходов месяца.'},
  'Бухгалтер':{how:'Дни, за которые в Бюджете есть хоть одна запись: траты в донгах или рублях, доход, пополнение.'},
- 'Сердцеед':{how:'Сумма отметок плитки 💐 «Свидание».',day:x=>+x.dating||0}
+ 'Сердцеед':{how:'Сумма отметок плитки 💐 «Свидание».',day:x=>+x.dating||0},
+ 'Побочные квесты':{how:'Выполненные побочные квесты: дела из «✅ Дел» и цели с видом 🔹 «Побочный».',q:1},
+ 'Важные квесты':{how:'Выполненные цели и дела с видом ⭐ «Важный».',q:1},
+ 'Сюжет':{how:'Пройденные главные квесты 👑. Каждый ещё и даёт свою ачивку в «Ачивках сюжета».',q:1},
+ 'Продуктивная неделя':{how:'Больше всего квестов любого вида, выполненных за одну неделю (с понедельника по воскресенье).',q:1}
 };
 function heroPerkSheet(H,i){
   const [ic,lb,unit,f,thr]=HERO_PERKS[i], inf=HERO_PERK_INFO[lb]||{}, T=today();
@@ -3536,6 +3576,8 @@ function heroPerkSheet(H,i){
   } else if(inf.streak){
     const st=heroStreak(inf.streak);
     pace=`<div class="small" style="margin-top:8px">Текущая серия: <b>${st.cur}</b> ${plDays(st.cur)}, лучшая: <b>${st.best}</b> ${plDays(st.best)}</div>`;
+  } else if(inf.q){
+    pace=`<div class="small muted" style="margin-top:8px">Считается по выполненным квестам в «Целях» и журнале квестов.</div>`;
   } else {
     pace=`<div class="small muted" style="margin-top:8px">Считается по данным ${lb==='Донор'||lb==='Чекап'?'Медкарты':'Бюджета'} в этом браузере.</div>`;
   }
@@ -3546,6 +3588,208 @@ function heroPerkSheet(H,i){
     <div class="row" style="margin-top:14px"><span class="spacer"></span><button class="btn primary" data-close>Закрыть</button></div>`);
 }
 const heroNum=v=>Number(v).toLocaleString('ru');
+/* ================= СЮЖЕТ ЖИЗНИ: КВЕСТЫ, АЧИВКИ, ГЛАВЫ (19.12.2026) =================
+   Любая цель или дело может быть квестом: g.q = 'main' (👑 главный, сюжетный),
+   'imp' (⭐ важный), 'side' (🔹 побочный), 'none' (не квест). Дело без g.q —
+   побочный квест по умолчанию, цель других разделов без g.q — не квест.
+   g.qs — навыки, которые квест качает (до 3, без романтики); без них навык
+   берётся по плитке дела, иначе «Мастер дел». g.qoff — отложен (без штрафов).
+   g.qst — этапы главного квеста [{t,done,d}], g.qp — id главного квеста, частью
+   которого является цель или дело, g.qi — значок ачивки главного квеста.
+   Дата выполнения: doneDay у дел, g.qd у остальных целей (ставится при отметке).
+   Опыт за квест идёт в общий уровень героя и в его навыки в день выполнения.
+   DB.chapters — главы прошлого [{id,ic,t,y,y2,txt}], годы 'ГГГГ'. В ИИ не уходит. */
+const QK={main:{ic:'👑',lb:'Главный',xp:40},imp:{ic:'⭐',lb:'Важный',xp:8},side:{ic:'🔹',lb:'Побочный',xp:1.5}};
+const Q_STAGE_XP=5;
+const qKind=g=>g&&g.q&&g.q!=='none'?(QK[g.q]?g.q:''):(g&&!g.q&&g.scope===TODO?'side':'');
+const qDay=g=>g.doneDay||g.qd||'';
+const Q_TILE_SK=(()=>{const o={};for(const[k,w]of Object.entries(HERO_W))if(k!=='rom')for(const a of Object.keys(w))o[a]=k;return o})();
+const qSkills=g=>{const s=(Array.isArray(g.qs)?g.qs:[]).filter(k=>HERO_BY[k]&&k!=='rom');
+  return s.length?s.slice(0,3):[Q_TILE_SK[g.tile]||'biz']};
+const qGoals=()=>(DB.goals||[]).filter(g=>qKind(g));
+/* Опыт квестов по дням для heroCalc и счётчики для ачивок */
+function heroQuestData(){
+  const T=today(), ev={}, add=(d,k,v)=>{if(!isDate(d)||d>T)return;const e=ev[d]=ev[d]||{};e[k]=(e[k]||0)+v};
+  const C={qSide:0,qImp:0,qMain:0,qStages:0,qWeek:0}, wk={}, mains=[], years={};
+  const yr=(d,f)=>{const y=d.slice(0,4), o=years[y]=years[y]||{main:[],imp:0,side:0,stages:0};f(o)};
+  for(const g of qGoals()){
+    const kd=qKind(g), sk=qSkills(g);
+    if(kd==='main') for(const s of Array.isArray(g.qst)?g.qst:[]) if(s&&s.done&&isDate(s.d)&&s.d<=T){
+      sk.forEach(k=>add(s.d,k,Q_STAGE_XP/sk.length)); C.qStages++; yr(s.d,o=>o.stages++)}
+    const d=qDay(g); if(!g.done||!isDate(d)||d>T) continue;
+    sk.forEach(k=>add(d,k,QK[kd].xp/sk.length));
+    if(kd==='side') C.qSide++; else if(kd==='imp') C.qImp++; else {C.qMain++; mains.push(g)}
+    yr(d,o=>kd==='main'?o.main.push(g):o[kd]++);
+    /* неделя с понедельника */
+    const w=addD(d,-((pISO(d).getDay()+6)%7)); wk[w]=(wk[w]||0)+1;
+  }
+  C.qWeek=Math.max(0,...Object.values(wk));
+  mains.sort((a,b)=>qDay(a)<qDay(b)?-1:1);
+  return {ev,C,mains,years};
+}
+/* прогресс главного квеста: этапы + привязанные цели и дела */
+function qProgress(g){
+  const st=Array.isArray(g.qst)?g.qst.filter(s=>s&&s.t):[], ch=(DB.goals||[]).filter(x=>x.qp===g.id);
+  const tot=st.length+ch.length, dn=st.filter(s=>s.done).length+ch.filter(x=>x.done).length;
+  return {tot,dn,st,ch};
+}
+/* ---- поля квеста в окне цели ---- */
+const qSkChips=sel=>HERO_SK.filter(s=>!s.hidden).map(s=>`<button type="button" class="chip${sel.includes(s.k)?' on':''}" data-k="${s.k}">${s.ic} ${esc(s.lb)}</button>`).join('');
+function questFields(x){
+  const kd=x.q||'', mains=qGoals().filter(g=>qKind(g)==='main'&&g.id!==x.id&&!g.done);
+  const st=(Array.isArray(x.qst)?x.qst:[]).map(s=>(s.done?'✓ ':'')+s.t).join('\n');
+  return `<div id="qF" class="qf">
+  <div class="small" style="margin:2px 2px 6px"><b>🎮 Квест</b> <span class="muted">— опыт герою при выполнении</span></div>
+  <label class="fld" style="margin-bottom:10px"><span>Вид квеста</span><select id="qKind">
+    <option value=""${!kd?' selected':''}>по умолчанию (дело — побочный, цель — не квест)</option>
+    ${Object.entries(QK).map(([k,v])=>`<option value="${k}"${kd===k?' selected':''}>${v.ic} ${v.lb} · ${heroNum(v.xp)} опыта</option>`).join('')}
+    <option value="none"${kd==='none'?' selected':''}>— не квест</option></select></label>
+  <div class="small muted" style="margin:0 2px 6px">Какие навыки качает (до трёх; если не выбрать — по плитке дела или «Мастер дел»)</div>
+  <div class="chips" id="qSk" style="margin-bottom:10px">${qSkChips(Array.isArray(x.qs)?x.qs:[])}</div>
+  <div id="qMainF">
+    <label class="fld" style="margin-bottom:10px"><span>Этапы главного квеста (по одному в строке, «✓ » в начале — пройден; +${Q_STAGE_XP} опыта за этап)</span><textarea id="qSt" style="min-height:80px">${esc(st)}</textarea></label>
+    <label class="fld" style="margin-bottom:10px"><span>Значок ачивки</span><input type="text" id="qIc" maxlength="4" value="${esc(x.qi||'')}" placeholder="👑"></label>
+  </div>
+  <label class="fld" id="qParF" style="margin-bottom:10px"><span>Часть главного квеста</span><select id="qPar">
+    <option value="">— нет</option>${mains.map(g=>`<option value="${g.id}"${x.qp===g.id?' selected':''}>👑 ${esc(g.text)}</option>`).join('')}</select></label>
+  <div class="chips" id="qOff" style="margin-bottom:14px"><button type="button" class="chip${x.qoff?' on':''}">💤 Отложен — вернусь позже</button></div>
+</div>`;
+}
+function questBind(){
+  const sync=()=>{const k=$('#qKind').value;$('#qMainF').style.display=k==='main'?'':'none';$('#qParF').style.display=k==='main'||k==='none'?'none':''};
+  $('#qKind').onchange=sync; sync();
+  $$('#qSk .chip').forEach(b=>b.onclick=()=>{if(!b.classList.contains('on')&&$$('#qSk .chip.on').length>=3) return toast('Не больше трёх навыков');b.classList.toggle('on')});
+  $$('#qOff .chip').forEach(b=>b.onclick=()=>b.classList.toggle('on'));
+}
+function questRead(x){
+  const kd=$('#qKind').value, T=today();
+  kd?x.q=kd:delete x.q;
+  const sk=$$('#qSk .chip.on').map(b=>b.dataset.k); sk.length?x.qs=sk:delete x.qs;
+  $('#qOff .chip.on')?x.qoff=true:delete x.qoff;
+  if(kd==='main'){
+    const old=Array.isArray(x.qst)?x.qst:[];
+    const st=$('#qSt').value.split('\n').map(s=>s.trim()).filter(Boolean).map(s=>{
+      const dn=/^(✓|✔|\[x\])\s*/i.test(s), t=s.replace(/^(✓|✔|\[x\]|\[ \])\s*/i,'').slice(0,200), o=old.find(z=>z.t===t);
+      return dn?{t,done:true,d:o&&o.done&&o.d?o.d:T}:{t,done:false}});
+    st.length?x.qst=st:delete x.qst;
+    const ic=$('#qIc').value.trim(); ic?x.qi=ic:delete x.qi; delete x.qp;
+  } else {
+    delete x.qst; delete x.qi;
+    const p=kd==='none'?'':$('#qPar').value; p?x.qp=p:delete x.qp;
+  }
+  /* цель уже выполнена, а даты нет — считаем сегодняшней, чтобы опыт попал в героя */
+  if(x.done&&!qDay(x)&&qKind(x)) x.qd=T;
+}
+/* отметка цели вне «Дел»: запоминаем день, чтобы опыт квеста лёг на него */
+function goalMark(x,on){x.done=on; if(on) x.qd=today(); else delete x.qd}
+const qBadge=x=>{const k=x.q&&QK[x.q]&&x.q!=='side'?QK[x.q].ic+' ':'';return k+(x.qoff&&!x.done?'💤 ':'')};
+/* ---- журнал квестов в Герое ---- */
+var qTab='act';
+function heroJournalHTML(){
+  const all=qGoals(), T=today(), wk=addD(T,7);
+  const act=all.filter(g=>!g.done&&!g.qoff), off=all.filter(g=>!g.done&&g.qoff), dn=all.filter(g=>g.done&&qDay(g));
+  const row=g=>{const k=qKind(g), sk=qSkills(g).map(s=>HERO_BY[s].ic).join(''), d=qDay(g);
+    let sub=[QK[k].lb, sk];
+    if(k==='main'){const p=qProgress(g); if(p.tot) sub.push(`этапов ${p.dn} из ${p.tot}`)}
+    if(!g.done&&g.due) sub.push('⏰ '+fmtD(g.due));
+    if(g.done&&d) sub.push('✓ '+fmtD(d)+' '+d.slice(0,4));
+    const par=g.qp&&(DB.goals||[]).find(z=>z.id===g.qp); if(par) sub.push('👑 '+par.text);
+    const p=k==='main'?qProgress(g):null;
+    return `<button class="hero-jq q-${k}${g.done?' done':''}" data-qid="${g.id}"><span class="jqi">${k==='main'&&g.qi?esc(g.qi):QK[k].ic}</span>
+      <span class="jqt"><span class="jqn">${esc(g.text)}</span><span class="jqs">${esc(sub.join(' · '))}</span>
+      ${p&&p.tot?`<span class="bar"><i style="width:${p.dn/p.tot*100}%"></i></span>`:''}</span>
+      <span class="jqx">+${heroNum(QK[k].xp)}</span></button>`};
+  const ord={main:0,imp:1,side:2};
+  let L, more='';
+  if(qTab==='act'){
+    const a=act.filter(g=>qKind(g)!=='side'||!g.due||g.due<=wk).sort((x,y)=>ord[qKind(x)]-ord[qKind(y)]||String(x.due||'9').localeCompare(String(y.due||'9')));
+    const hid=act.length-a.length; L=a.slice(0,25);
+    if(hid) more=`<div class="small muted" style="margin-top:6px">Ещё ${hid} побочных со сроком позже недели — в «Целях».</div>`;
+  } else if(qTab==='done'){
+    L=dn.sort((x,y)=>qDay(x)<qDay(y)?1:-1).slice(0,40);
+    if(dn.length>40) more=`<div class="small muted" style="margin-top:6px">Показаны последние 40 из ${dn.length}.</div>`;
+  } else L=off.sort((x,y)=>ord[qKind(x)]-ord[qKind(y)]);
+  const tab=(k,n,c)=>`<button class="chip qjt${qTab===k?' on':''}" data-qt="${k}">${n} ${c}</button>`;
+  return `<div class="card"><h2>🧭 Журнал квестов</h2>
+    <div class="small muted" style="margin-bottom:8px">👑 главные меняют сюжет жизни, ⭐ важные — цели на месяц-квартал, 🔹 побочные — дела и встречи, 🔁 ежедневные — плитки и квесты дня. Отложить можно без штрафа. Вид квеста задаётся в окне цели.</div>
+    <div class="chips" style="margin-bottom:6px">${tab('act','Активные',act.length)}${tab('done','Пройденные',dn.length)}${tab('off','Отложенные',off.length)}</div>
+    ${L.map(row).join('')||'<div class="small muted" style="padding:8px 2px">Пусто.</div>'}${more}</div>`;
+}
+function heroAchHTML(QD){
+  const m=QD.mains.slice().reverse();
+  return `<div class="card"><h2>🏆 Ачивки сюжета <span class="right">${m.length}</span></h2>
+    <div class="small muted" style="margin-bottom:6px">Каждый пройденный главный квест остаётся здесь навсегда. Счётные ачивки за квесты — среди перков.</div>
+    ${m.length?`<div class="hero-ach">${m.map(g=>`<button class="hero-achi" data-qid="${g.id}"><span class="ai">${esc(g.qi||'👑')}</span><span class="an">${esc(g.text)}</span><span class="ad">${fmtD(qDay(g))} ${qDay(g).slice(0,4)}</span></button>`).join('')}</div>`
+      :'<div class="small muted">Пока ни одного. Пройди первый главный квест.</div>'}</div>`;
+}
+/* окно квеста из журнала: быстрые действия без перехода в «Цели» */
+function questSheet(id){
+  const g=(DB.goals||[]).find(x=>x.id===id); if(!g) return;
+  const k=qKind(g), p=k==='main'?qProgress(g):null;
+  openSheet(`<h2>${k==='main'&&g.qi?esc(g.qi):QK[k].ic} ${esc(g.text)}</h2>
+    <div class="small muted" style="margin-bottom:10px">${QK[k].lb} квест · ${heroNum(QK[k].xp)} опыта · ${qSkills(g).map(s=>HERO_BY[s].ic+' '+esc(HERO_BY[s].lb)).join(', ')}${g.done&&qDay(g)?' · пройден '+fmtD(qDay(g))+' '+qDay(g).slice(0,4):''}</div>
+    ${p&&p.tot?`<div class="small" style="margin-bottom:4px"><b>Этапы</b> · ${p.dn} из ${p.tot}</div>
+      ${p.st.map((s,i)=>`<button class="hero-q${s.done?' done':''}" data-st="${i}"><span class="qk">${s.done?'✓':''}</span><span class="ql">${esc(s.t)}${s.done&&s.d?` <span class="muted">· ${fmtD(s.d)}</span>`:''}</span></button>`).join('')}
+      ${p.ch.map(c=>`<div class="hero-q${c.done?' done':''}"><span class="qk">${c.done?'✓':''}</span><span class="ql">${QK[qKind(c)]?QK[qKind(c)].ic:'•'} ${esc(c.text)}</span></div>`).join('')}`:''}
+    <div class="row" style="margin-top:14px;flex-wrap:wrap;gap:8px">
+      <button class="btn sm" id="qEd">✎ Изменить</button>
+      ${g.done?'':`<button class="btn sm" id="qOffB">${g.qoff?'▶ Вернуть в активные':'💤 Отложить'}</button>`}
+      <span class="spacer"></span>
+      <button class="btn${g.done?'':' primary'}" id="qDn">${g.done?'Снять отметку':'✓ Пройден'}</button></div>`);
+  $$('#modal [data-st]').forEach(b=>b.onclick=()=>{const s=g.qst[+b.dataset.st];s.done=!s.done;s.done?s.d=today():delete s.d;save();rHero();questSheet(id)});
+  $('#qEd').onclick=()=>{closeSheet();gfilter=g.scope;go('goals');setTimeout(()=>editGoal(id),60)};
+  const ob=$('#qOffB'); if(ob) ob.onclick=()=>{g.qoff?delete g.qoff:g.qoff=true;save();closeSheet();rHero()};
+  $('#qDn').onclick=()=>{
+    if(g.scope===TODO) todoDone(g,!g.done); else goalMark(g,!g.done);
+    if(g.done) delete g.qoff;
+    save();closeSheet();rHero();
+    if(g.done) toast(k==='main'?`${g.qi||'👑'} Главный квест пройден! +${QK.main.xp} опыта и ачивка`:`+${heroNum(QK[k].xp)} опыта`)};
+}
+/* ---- главы прошлого и ретроспектива ---- */
+const chList=()=>(Array.isArray(DB.chapters)?DB.chapters:[]).filter(c=>c&&c.t).slice().sort((a,b)=>String(a.y||'').localeCompare(String(b.y||'')));
+function heroChaptersHTML(){
+  const L=chList();
+  return `<div class="card"><h2>📖 Главы жизни <span class="right">${L.length}</span></h2>
+    <div class="small muted" style="margin-bottom:6px">Прошлое как пройденный сюжет: поворотные моменты, которые изменили сценарий.</div>
+    ${L.map(c=>`<button class="hero-ch" data-ch="${c.id}"><span class="chy">${esc(c.y||'')}${c.y2&&c.y2!==c.y?'–'+esc(c.y2):''}</span><span class="chi">${esc(c.ic||'📖')}</span><span class="cht"><b>${esc(c.t)}</b>${c.txt?`<span>${esc(c.txt)}</span>`:''}</span></button>`).join('')||'<div class="small muted">Глав пока нет.</div>'}
+    <button class="btn sm" id="chAdd" style="margin-top:10px">+ Глава</button></div>`;
+}
+function chapterSheet(id){
+  DB.chapters=Array.isArray(DB.chapters)?DB.chapters:[];
+  const c=id?DB.chapters.find(x=>x.id===id):null, x=c||{};
+  openSheet(`<h2>${c?'Глава':'Новая глава'}</h2>
+    <div class="row" style="gap:8px;margin-bottom:12px">
+      <label class="fld" style="width:70px;margin:0"><span>Значок</span><input type="text" id="chIc" maxlength="4" value="${esc(x.ic||'')}" placeholder="📖"></label>
+      <label class="fld" style="flex:1;margin:0"><span>Название</span><input type="text" id="chT" maxlength="80" value="${esc(x.t||'')}"></label></div>
+    <div class="row" style="gap:8px;margin-bottom:12px">
+      <label class="fld" style="flex:1;margin:0"><span>С года</span><input type="number" id="chY" min="1950" max="2100" value="${esc(x.y||'')}"></label>
+      <label class="fld" style="flex:1;margin:0"><span>По год (пусто — один год)</span><input type="number" id="chY2" min="1950" max="2100" value="${esc(x.y2||'')}"></label></div>
+    <label class="fld" style="margin-bottom:16px"><span>Что изменила</span><textarea id="chTx" style="min-height:80px">${esc(x.txt||'')}</textarea></label>
+    <div class="row">${c?'<button class="btn danger" id="chDel">Удалить</button>':''}<span class="spacer"></span>
+      <button class="btn" data-close>Отмена</button><button class="btn primary" id="chOk">Сохранить</button></div>`);
+  $('#chOk').onclick=()=>{
+    const t=$('#chT').value.trim(), y=$('#chY').value.trim(); if(!t||!/^\d{4}$/.test(y)) return toast('Нужны название и год');
+    const r={id:c?c.id:uid(),ic:$('#chIc').value.trim()||'📖',t,y,txt:$('#chTx').value.trim().slice(0,600)};
+    const y2=$('#chY2').value.trim(); if(/^\d{4}$/.test(y2)&&y2>y) r.y2=y2;
+    if(c){Object.keys(c).forEach(k=>delete c[k]);Object.assign(c,r)} else DB.chapters.push(r);
+    save();closeSheet();rHero()};
+  const dl=$('#chDel'); if(dl) dl.onclick=()=>{if(!confirm('Удалить главу?'))return;DB.chapters=DB.chapters.filter(z=>z.id!==id);save();closeSheet();rHero()};
+}
+function heroRetroHTML(H,QD){
+  const ys=new Set(Object.keys(QD.years)), T=today();
+  for(const c of chList()) ys.add(String(c.y)); /* глава — в году начала, с диапазоном лет */
+  Object.keys(H.yXP||{}).forEach(y=>ys.add(y));
+  const L=[...ys].sort().reverse(); if(!L.length) return '';
+  const lvlAt=y=>{let n=1;for(const e of H.events) if(!e.k&&e.d<=y+'-12-31') n=e.n;return n};
+  return `<div class="card"><h2>🗺 Ретроспектива</h2>
+    <div class="small muted" style="margin-bottom:8px">Год за годом: главы, пройденные квесты и уровень героя на конец года.</div>
+    <div class="hero-retro">${L.map(y=>{const o=QD.years[y]||{main:[],imp:0,side:0,stages:0},
+      ch=chList().filter(c=>String(c.y)===y), xp=Math.round((H.yXP||{})[y]||0);
+      return `<div class="hr-y"><div class="hr-h"><b>${y}</b><span>${xp?`⭐ ${lvlAt(y)}-й ур. · +${heroNum(xp)} опыта`:''}</span></div>
+        ${ch.map(c=>`<div class="hr-c">${esc(c.ic||'📖')} Глава: ${esc(c.t)}${c.y2?` <span class="muted">· ${esc(c.y)}–${esc(c.y2)}</span>`:''}</div>`).join('')}
+        ${o.main.map(g=>`<div class="hr-m">${esc(g.qi||'👑')} ${esc(g.text)} <span class="muted">· ${fmtD(qDay(g))}</span></div>`).join('')}
+        ${o.imp||o.side||o.stages?`<div class="hr-n">${o.imp?`⭐ ${o.imp} важн.`:''}${o.imp&&o.side?' · ':''}${o.side?`🔹 ${o.side} побочн.`:''}${o.stages?` · этапов ${o.stages}`:''}</div>`:''}</div>`}).join('')}</div></div>`;
+}
 
 var heroRom=false, heroTaps=0, heroT=null; /* var: go() может сработать раньше, чем дошёл бы let */
 function heroBtnPaint(H){
@@ -3583,7 +3827,7 @@ function rHero(){
   const evs=H.events.filter(e=>e.k!=='rom'||heroRom).slice(-25).reverse().map(e=>{
     const s=HERO_BY[e.k], d=pISO(e.d);
     return `<button class="hero-ev" data-m="${e.d.slice(0,7)}-01"><span class="ed">${MONS[d.getMonth()]} ${d.getFullYear()}</span>
-      <span>${s?`${s.ic} ${esc(s.lb)} — ${e.n}-й уровень`:`⭐ <b>Герой — ${e.n}-й уровень</b>`}</span></button>`;
+      <span>${e.k==='q'?`${esc(e.g.qi||'👑')} <b>Главный квест пройден: ${esc(e.g.text)}</b>`:s?`${s.ic} ${esc(s.lb)} — ${e.n}-й уровень`:`⭐ <b>Герой — ${e.n}-й уровень</b>`}</span></button>`;
   }).join('');
   const src=[H.info.bud?'Бюджет подключён':'Бюджет: в этом браузере нет данных',
              H.info.med?'Медкарта подключена':'Медкарта: в этом браузере нет данных'];
@@ -3613,9 +3857,13 @@ function rHero(){
       return `<button class="hero-sk" data-sk="${s.k}"><span class="si">${s.ic}</span><span class="sn">${esc(s.lb)}</span>
         <span class="sl">${x.lvl}-й ур. · <span class="sf">форма ${x.form}%</span></span><span class="bar"><i style="width:${p}%"></i></span></button>`}).join('')}
   </div>
+  ${heroJournalHTML()}
+  ${heroAchHTML(H.QD)}
   <div class="card"><h2>🏅 Перки</h2><div class="hero-perks">${perks}</div></div>
+  ${heroChaptersHTML()}
+  ${heroRetroHTML(H,H.QD)}
   <div class="card"><h2>📜 Летопись</h2>
-    <div class="small muted" style="margin-bottom:4px">Последние повышения уровня. Нажмите — откроется месяц в календаре жизни.</div>
+    <div class="small muted" style="margin-bottom:4px">Последние повышения уровня и пройденные главные квесты. Нажмите — откроется месяц в календаре жизни.</div>
     ${evs||'<div class="small muted">Пока пусто.</div>'}</div>
   <div class="small muted" style="text-align:center;margin:4px 0 14px">${src.join(' · ')}</div>`;
   $('#heroName').onclick=heroRename;
@@ -3632,6 +3880,10 @@ function rHero(){
   $$('#v-hero [data-sk]').forEach(b=>b.onclick=()=>heroSkillSheet(H,b.dataset.sk));
   $$('#v-hero [data-pk]').forEach(b=>b.onclick=()=>heroPerkSheet(H,+b.dataset.pk));
   $$('#v-hero [data-m]').forEach(b=>b.onclick=()=>lifeMonthSheet(b.dataset.m));
+  $$('#v-hero [data-qt]').forEach(b=>b.onclick=()=>{qTab=b.dataset.qt;rHero()});
+  $$('#v-hero [data-qid]').forEach(b=>b.onclick=()=>questSheet(b.dataset.qid));
+  $$('#v-hero [data-ch]').forEach(b=>b.onclick=()=>chapterSheet(b.dataset.ch));
+  $('#chAdd').onclick=()=>chapterSheet('');
 }
 /* Портфель героя: активы без ипотеки из «Капитала» Бюджета. Бюджет сам пишет итог
    в luz.cap (тот же сайт — общий localStorage) при каждой отрисовке; расчёт не дублируем. */
