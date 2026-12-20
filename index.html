@@ -550,6 +550,8 @@ html[data-theme="dark"] .hero-chip.bad{background:#4a2c26}
 .hero-perk.t4{border-color:#8a63d2;box-shadow:inset 0 0 0 1px #8a63d2}
 .hero-ev{display:flex;gap:10px;align-items:center;padding:8px 2px;font-size:13px}
 .hero-ev .ed{color:var(--ink-3);width:70px;flex:none;font-size:12px}
+.hero-news{border-left:4px solid var(--accent)}
+.hero-news .hn-list{display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:1.4}
 /* «Сюжет жизни» (19.12.2026): журнал квестов, ачивки, главы, ретроспектива */
 .hero-jq,.hero-ch{width:100%;display:flex;gap:10px;align-items:center;padding:9px 2px;border:0;border-bottom:1px solid var(--line-soft);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .hero-jq:last-of-type,.hero-ch:last-of-type{border-bottom:0}
@@ -1480,6 +1482,7 @@ function save(push=true){
   try{const s=JSON.stringify(DB);localStorage.setItem(LS,s);tabBase=s}catch(e){toast('Хранилище переполнено')}
   if(caught) setTimeout(renderSafe,0);
   if(push&&CFG.autoSync&&CFG.clientId&&CFG.everSignedIn) queuePush();
+  if(tab==='day') heroNewsLater(1500);
 }
 function saveCfg(){try{localStorage.setItem(LSC,JSON.stringify(CFG))}catch(e){} luzShared.push(luzDiaryOwn())}
 
@@ -1884,6 +1887,7 @@ function render(){
   const sb=$('#searchBtn'); sb.hidden=!(isDay||tab==='diary'); sb.classList.toggle('on',tab==='diary');
   $('#dataBtn').hidden=tab!=='life';
   ({day:rDay,diary:rDiary,goals:rGoals,life:rLife,notes:rNotes,hero:rHero,port:rPort})[tab]();
+  if(tab==='day') heroNewsLater(30);
 }
 
 /* ================= ДЕНЬ ================= */
@@ -2102,7 +2106,7 @@ function rDay(){
     ${workBadge(cur)}
     <div class="dn-score" id="scv" title="Балл дня">${sc}</div>`;
   $('#v-day').innerHTML=`
-
+  <div id="heroNews"></div>
   <div class="card">
     <h2 id="sleepH2">😴 Тело и сон <span class="sr-box"><span id="sleepStk">${stkBadge(d=>!!d.sleepreg)}</span><span class="sr-n" id="sleepTot" title="Режим сна соблюдён: ${esc(sleepRegTxt())} — +1 к баллу"${x.sleepreg?'':' hidden'}>1</span><button class="btn ghost sm sr-set" id="srSet" title="Режим сна: ${esc(sleepRegTxt())} — настроить" aria-label="Настроить режим сна">⚙</button></span></h2>
     <div class="body-top">
@@ -3042,7 +3046,7 @@ function rGoals(){
     <div class="row" style="margin-bottom:7px;gap:4px">
     <button class="pill gtg ${x.done?'on':''}" data-id="${x.id}" style="flex:1;margin:0">
       <span class="box"><svg viewBox="0 0 24 24"><path d="M4 12l6 6L20 6"/></svg></span>
-      <span class="nm"><span style="${x.done?'opacity:.55;text-decoration:line-through':''}">${qBadge(x)}${esc(x.text)}</span>${x.scope===TODO&&x.maybe&&!x.done?'<span class="tdmb">❔ под вопросом, не записан</span>':''}${x.scope===TODO&&x.info?`<span class="tdinf">${esc(x.info)}</span>`:''}${x.scope===TODO&&(x.due||x.tile||x.rep)?`<span class="tdm${todoLate(x)?' late':''}">${[x.due?'⏰ '+todoWhen(x):'',todoTile(x.tile)?todoTile(x.tile).ic+' '+todoTile(x.tile).lb:'',x.rep?'🔁':'',x.rem&&x.at?'🔔'+x.rem.length:''].filter(Boolean).join(' · ')}${x.place?' · '+todoPlace(x):''}</span>`:''}</span>
+      <span class="nm"><span style="${x.done?'opacity:.55;text-decoration:line-through':''}">${qBadge(x)}${esc(x.text)}</span>${x.scope===TODO&&x.maybe&&!x.done?'<span class="tdmb">❔ под вопросом, не записан</span>':''}${x.scope===TODO&&x.info?`<span class="tdinf">${esc(x.info)}</span>`:''}${x.scope===TODO&&(x.due||x.tile||x.rep)?`<span class="tdm${todoLate(x)?' late':''}">${[x.due?'⏰ '+todoWhen(x):'',todoTile(x.tile)?todoTile(x.tile).ic+' '+todoTile(x.tile).lb:'',x.rep?'🔁'+(Array.isArray(x.skp)&&x.skp.length?' ⏭'+x.skp.length:''):'',x.rem&&x.at?'🔔'+x.rem.length:''].filter(Boolean).join(' · ')}${x.place?' · '+todoPlace(x):''}</span>`:''}</span>
     </button>
     <button class="btn ghost ged" data-id="${x.id}" title="Изменить" style="flex:none">✎</button>
     </div>`).join(''):'<div class="empty">Целей нет</div>'}
@@ -3112,11 +3116,20 @@ function editGoal(id){
     ${typeFields('goals',x.scope)}
     ${todoFields(x)}
     ${questFields(x)}
+    ${x.scope===TODO&&x.rep&&!x.done?`<button class="btn" id="gskip" style="width:100%;margin-bottom:10px">⏭ Пропустить — перенести на следующий повтор</button>`:''}
     <div class="row"><button class="btn danger" id="gdel">Удалить</button>
       <span class="spacer"></span>
       <button class="btn" data-close>Отмена</button>
       <button class="btn primary" id="gok">Сохранить</button></div>`);
   bindTypeFields('goals',x.scope);
+  /* «Пропустить» (20.12.2026): регулярное дело сдвигается на ближайший будущий повтор
+     без плитки, без строки в дне и без опыта; дата пропуска копится в x.skp */
+  const gs=$('#gskip'); if(gs) gs.onclick=()=>{
+    const T=today(), was=x.due||T; let n=todoNext(was,x.rep); while(n<T) n=todoNext(n,x.rep);
+    x.skp=[...(Array.isArray(x.skp)?x.skp:[]),was].slice(-30); x.due=n;
+    save(); closeSheet(); toast('Пропущено, следующий раз '+fmtD(n));
+    if(tab==='day') rDay(); else if(tab==='hero') rHero(); else rGoals();
+  };
   const tdShow=()=>{$('#tdF').style.display=$('#ekind').value==='goals'&&$('#esec').value===TODO?'':'none'};
   tdShow(); todoBind(); questBind(); $('#esec').addEventListener('change',tdShow); $('#ekind').addEventListener('change',tdShow);
   const qShow=()=>{$('#qF').style.display=$('#ekind').value==='goals'?'':'none'}; qShow(); $('#ekind').addEventListener('change',qShow);
@@ -3799,6 +3812,54 @@ function heroBtnPaint(H){
   const b=$('#heroBtn'); if(!b) return;
   b.innerHTML=`<span aria-hidden="true">${H.ava}</span><b class="hb-l">${H.lvl}</b>`;
   b.title=`Герой: ${H.cls}, ${H.lvl}-й уровень`;
+}
+/* ---- Новости героя на «Дне» (20.12.2026, просьба Олега) ----
+   Новый уровень героя, уровень навыка, ступень перка, пройденные квесты.
+   DB.heroSeen {v,lv,sk:{навык:ур},pk:{перк:ступень},q:[id квестов]} — что уже
+   показано; синхронизируется, поэтому на втором устройстве не всплывает снова.
+   Первый запуск только запоминает текущее. Скрытое (rom) сюда не попадает никогда.
+   Побочные квесты (обычные дела) — одной строкой суммой, иначе шум. */
+function heroSnap(H){
+  const o={lv:H.lvl,sk:{},pk:{},q:[]};
+  for(const s of HERO_SK) if(!s.hidden&&s.k!=='rom') o.sk[s.k]=H.S[s.k].lvl;
+  for(const p of HERO_PERKS){
+    if(p[5]==='rom'||(p[5]&&!H.info[p[5]])) continue;
+    const v=p[3](H.C); o.pk[p[1]]=p[4].filter(x=>v>=x).length;
+  }
+  for(const g of qGoals()) if(g.done) o.q.push(g.id);
+  return o;
+}
+var heroNewsT=null;
+function heroNewsLater(ms){clearTimeout(heroNewsT);heroNewsT=setTimeout(heroNewsPaint,ms)}
+function heroNewsPaint(){
+  const box=$('#heroNews'); if(!box||tab!=='day') return;
+  if(!Object.keys(DB.days||{}).length){box.innerHTML='';return}
+  let H; try{H=heroCalc()}catch(e){return}
+  const c=heroSnap(H), s=DB.heroSeen;
+  if(!s||!s.v){DB.heroSeen={v:1,...c};save(false);box.innerHTML='';return}
+  const it=[];
+  if(c.lv>(+s.lv||0)) it.push(`⭐ <b>Новый уровень героя: ${c.lv}</b>`);
+  for(const sk of HERO_SK){const k=sk.k; if(c.sk[k]!=null&&s.sk&&s.sk[k]!=null&&c.sk[k]>s.sk[k]) it.push(`${sk.ic} ${esc(sk.lb)}: ${c.sk[k]}-й уровень`)}
+  for(const p of HERO_PERKS){const n=p[1], t=c.pk[n], o=s.pk&&s.pk[n];
+    if(t!=null&&o!=null&&t>o) it.push(`${p[0]} Перк «${esc(n)}»: <b>${HERO_TIER[t]}</b> (${heroNum(p[4][t-1])} ${esc(p[2])})`)}
+  const seenQ=new Set(s.q||[]), fresh=qGoals().filter(g=>g.done&&!seenQ.has(g.id));
+  let side=0, sideXP=0;
+  for(const g of fresh){const k=qKind(g);
+    if(k==='main') it.push(`${esc(g.qi||'👑')} <b>Главный квест пройден: ${esc(g.text)}</b> · новая ачивка сюжета`);
+    else if(k==='imp') it.push(`⭐ Важный квест выполнен: ${esc(g.text)} · +${heroNum(QK.imp.xp)} опыта`);
+    else {side++; sideXP+=QK.side.xp}}
+  if(side) it.push(`🔹 Побочные квесты: ${side} · +${heroNum(Math.round(sideXP*10)/10)} опыта`);
+  if(!it.length){box.innerHTML='';return}
+  box.innerHTML=`<div class="card hero-news"><h2>🎉 Новое у героя</h2>
+    <div class="hn-list">${it.map(x=>`<div>${x}</div>`).join('')}</div>
+    <div class="row" style="margin-top:10px;gap:8px"><button class="btn sm" id="hnHero">Открыть героя</button>
+      <span class="spacer"></span><button class="btn primary sm" id="hnOk">Круто 👍</button></div></div>`;
+  const seen=()=>{const o=DB.heroSeen||{v:1}, m=(a,b)=>Math.max(+a||0,+b||0);
+    o.v=1; o.lv=m(o.lv,c.lv); o.sk={...(o.sk||{})}; o.pk={...(o.pk||{})};
+    for(const k in c.sk) o.sk[k]=m(o.sk[k],c.sk[k]); for(const k in c.pk) o.pk[k]=m(o.pk[k],c.pk[k]);
+    o.q=[...new Set([...(o.q||[]),...c.q])]; DB.heroSeen=o; save(); box.innerHTML=''};
+  $('#hnOk').onclick=seen;
+  $('#hnHero').onclick=()=>{seen();go('hero')};
 }
 function heroRadar(H,list){
   const n=list.length; if(n<3) return '';
