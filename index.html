@@ -5268,6 +5268,23 @@ function aiNoteForAi(note,dayOk){
   const pre=ACTS.filter(a=>AI_PRIV.includes(a.k)&&!(dayOk&&AI_DAYOK.includes(a.k))).flatMap(a=>[a.ic,a.ic.replace(/️/g,''),`${a.lb}:`]);
   return String(note||'').split('\n').filter(l=>{const t=l.trim(); return !pre.some(p=>t.startsWith(p))}).join('\n');
 }
+/* Та же запись одной строкой для ИИ: значок отмеченной плитки в начале строки
+   меняем на её название («👥 Бегал» → «Знакомые: Бегал»), строки разделяем « / ».
+   Плитка в этот день не отмечена — значок мог стоять просто как эмодзи, не трогаем.
+   Сама запись не меняется. Приватные строки отсеяны раньше, в aiNoteForAi. */
+function aiNoteText(x,dayOk){
+  return aiNoteForAi(x.note,dayOk).split('\n').map(l=>{
+    const t=l.trim().replace(/\s+/g,' ');
+    for(const a of ACTS){
+      if(!a.ic||!+x[a.k]) continue;
+      const ic=[a.ic,a.ic.replace(/\uFE0F/g,'')].find(i=>t.startsWith(i)); if(!ic) continue;
+      const rest=t.slice(ic.length).replace(/^\uFE0F/,'').trim();
+      if(!rest) return a.lb;
+      return rest.startsWith(a.lb+':')?rest:`${a.lb}: ${rest}`;
+    }
+    return t;
+  }).filter(Boolean).join(' / ');
+}
 const aiBusy={}, aiLastErr={};
 /* Выбранный период разбора помним в sessionStorage: на телефоне страница
    при переключении приложений может перезагрузиться, и без этого карточка
@@ -5323,8 +5340,8 @@ function aiDayLine(d,withText,noSteps,dayOk){
   const acts=(dayOk?AI_ACTS_DAY:AI_ACTS).filter(a=>+x[a.k]).map(a=>a.lb+(+x[a.k]>1?' ×'+x[a.k]:''));
   if(acts.length) p.push('активности: '+acts.join(', '));
   if((x.supp||[]).length) p.push('добавки: '+x.supp.join(', '));
-  const note=aiNoteForAi(x.note,dayOk).trim();
-  if(withText&&note) p.push('запись: «'+note.replace(/\s+/g,' ')+'»');
+  const note=aiNoteText(x,dayOk);
+  if(withText&&note) p.push('запись: «'+note+'»');
   const good=String(x.goodNote||'').trim();
   if(withText&&good) p.push('хорошее: «'+good.replace(/\s+/g,' ')+'»');
   return p.join('; ');
