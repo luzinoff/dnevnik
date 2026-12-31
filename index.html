@@ -172,7 +172,7 @@ textarea{resize:vertical;min-height:90px;line-height:1.6}
 .tdinf{display:block;font-size:12.5px;color:var(--ink-3);margin-top:2px;white-space:pre-wrap}
 .tdm.late{color:var(--warn)}
 /* Дела: черта «Выполнено» между открытыми и сделанными */
-.td-sep{display:flex;align-items:center;gap:10px;margin:18px 4px 10px;font-size:12.5px;color:var(--ink-3)}
+.td-sep{display:flex;align-items:center;gap:10px;width:calc(100% - 8px);min-height:40px;margin:10px 4px 6px;padding:0;background:none;border:0;font-family:inherit;font-size:12.5px;color:var(--ink-3);cursor:pointer}
 .td-sep::before,.td-sep::after{content:"";flex:1;border-top:1px solid var(--line)}
 .pill .tm{font-size:11px;color:var(--ink-3);font-variant-numeric:tabular-nums}
 /* Ряд оценки ночи: ручная оценка, оценка браслета и минимальный пульс.
@@ -3061,8 +3061,10 @@ function todoRead(x){
 }
 const todoBind=()=>$$('#tdRem .chip, #tdMb .chip').forEach(b=>b.onclick=()=>b.classList.toggle('on'));
 /* в «Делах» выполненные (todoSort ставит их вниз) отделены чертой «Выполнено · N» */
+/* с 31.12.2026 черта — кнопка: выполненные свёрнуты, пока её не нажали (до перезагрузки) */
+let todoDoneOpen=false;
 const todoSep=(g,i)=>gfilter===TODO&&g[i].done&&(i===0||!g[i-1].done)
-  ?`<div class="td-sep">Выполнено · ${g.filter(x=>x.done).length}</div>`:'';
+  ?`<button class="td-sep" id="tdDone" aria-expanded="${todoDoneOpen}">Выполнено · ${g.filter(x=>x.done).length} <span>${todoDoneOpen?'▴':'▾'}</span></button>`:'';
 const todoClear=x=>{['due','at','tile','rep','rem','from','place','info','maybe'].forEach(k=>delete x[k])};
 function rGoals(){
   const hgM=hgMed(); if(hgM) hgMigrate(hgM);
@@ -3081,14 +3083,14 @@ function rGoals(){
     </div>
     <button class="btn sm" id="gAdd" style="margin-top:11px">+ Новая цель</button>`}
   </div>
-  ${gfilter===HG_TAB?hgPane(hgM):g.length?g.map((x,i)=>todoSep(g,i)+`
+  ${gfilter===HG_TAB?hgPane(hgM):g.length?g.map((x,i)=>todoSep(g,i)+(gfilter===TODO&&x.done&&!todoDoneOpen?'':`
     <div class="row" style="margin-bottom:7px;gap:4px">
     <button class="pill gtg ${x.done?'on':''}" data-id="${x.id}" style="flex:1;margin:0">
       <span class="box"><svg viewBox="0 0 24 24"><path d="M4 12l6 6L20 6"/></svg></span>
       <span class="nm"><span style="${x.done?'opacity:.55;text-decoration:line-through':''}">${qBadge(x)}${esc(x.text)}</span>${x.scope===TODO&&x.maybe&&!x.done?'<span class="tdmb">❔ под вопросом, не записан</span>':''}${x.scope===TODO&&x.info?`<span class="tdinf">${esc(x.info)}</span>`:''}${x.scope===TODO&&(x.due||x.tile||x.rep)?`<span class="tdm${todoLate(x)?' late':''}">${[x.due?'⏰ '+todoWhen(x):'',todoTile(x.tile)?todoTile(x.tile).ic+' '+todoTile(x.tile).lb:'',x.rep?'🔁'+(Array.isArray(x.skp)&&x.skp.length?' ⏭'+x.skp.length:''):'',x.rem&&x.at?'🔔'+x.rem.length:''].filter(Boolean).join(' · ')}${x.place?' · '+todoPlace(x):''}</span>`:''}</span>
     </button>
     <button class="btn ghost ged" data-id="${x.id}" title="Изменить" style="flex:none">✎</button>
-    </div>`).join(''):'<div class="empty">Целей нет</div>'}
+    </div>`)).join(''):'<div class="empty">Целей нет</div>'}
   ${g.length?'<div class="small muted" style="margin:2px 2px 0">Квадратик — отметить, тап по тексту или ✎ — правка</div>':''}`;
   $$('.gf').forEach(b=>b.onclick=()=>{if(b.id==='gsec') sectionsSheet('goals',rGoals);else{gfilter=b.dataset.s;rGoals()}});
   /* 30.11.2026: отметка — только по квадратику, тап по тексту открывает правку
@@ -3099,6 +3101,7 @@ function rGoals(){
     if(x.scope===TODO){todoDone(x,!x.done); save(); rGoals(); toast(x.done?'Сделано — записано в дневник дня':'Отметка снята')}
     else{goalMark(x,!x.done); save(); rGoals(); if(x.done&&qKind(x)) toast(`${QK[qKind(x)].ic} Квест выполнен: +${heroNum(QK[qKind(x)].xp)} опыта`)}});
   $$('.ged').forEach(b=>b.onclick=()=>editGoal(b.dataset.id));
+  {const td=$('#tdDone'); if(td) td.onclick=()=>{todoDoneOpen=!todoDoneOpen;rGoals()}}
   if(gfilter===HG_TAB) return;
   $('#gAdd').onclick=()=>{
     openSheet(`<h2>Новая цель</h2>
