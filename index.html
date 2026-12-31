@@ -1322,7 +1322,7 @@ function tabCatchUp(){
     const o=normalize(JSON.parse(s)), b=tabBase?normalize(JSON.parse(tabBase)):undefined;
     const m=merge3(b,DB,o,false);
     m.updated=Math.max(DB.updated||0,o.updated||0);
-    DB=Object.assign(BLANK(),m); tabBase=s;
+    DB=Object.assign(BLANK(),m); adoptDay(); tabBase=s;
     return true;
   }catch(e){return false}
 }
@@ -1487,6 +1487,7 @@ function migrateGood(){
 }
 function save(push=true){
   const caught=tabCatchUp();
+  adoptDay();
   tidyDays();
   DB.updated=Date.now();
   try{const s=JSON.stringify(DB);localStorage.setItem(LS,s);tabBase=s}catch(e){toast('Хранилище переполнено')}
@@ -1501,6 +1502,19 @@ function saveCfg(){try{localStorage.setItem(LSC,JSON.stringify(CFG))}catch(e){} 
    и попадает в DB.days при первом save() с непустым содержимым.
    var — день может понадобиться раньше, чем дошёл бы let. */
 var dayDraft={d:'',x:null};
+/* Открытый на экране день (31.12.2026). Поля «Дня» держат ссылку на объект дня, а обмен
+   и другая вкладка заменяют DB целиком: набранное после этого писалось в брошенный
+   объект и терялось. adoptDay() переливает пришедшие данные в тот же объект и ставит
+   его обратно в базу. dayFlush — досрочно записать недописанный текст. */
+let openDay={d:'',x:null}, dayFlush=null;
+function adoptDay(){
+  const {d,x}=openDay; if(!x) return;
+  const nu=DB.days[d]; if(nu===x) return;
+  /* черновик в базу ещё не попал: его содержимое главнее, чужое только дополняет */
+  if(dayDraft.x===x){ if(nu){ for(const k in nu) if(!(k in x)) x[k]=nu[k]; DB.days[d]=x; dayDraft={d:'',x:null} } return }
+  for(const k in x) delete x[k];
+  if(nu){ Object.assign(x,nu); DB.days[d]=x } else dayDraft={d,x};
+}
 function day(d=cur){
   if(DB.days[d]) return DB.days[d];
   if(dayDraft.d!==d) dayDraft={d,x:{}};
@@ -1811,7 +1825,7 @@ async function syncNow(interactive,mode='sync'){
     const before=stab(DB);
     const t0=Date.now();
     let next= !remote||mode==='up' ? DB : mode==='down' ? remote : mergeDB(DB,remote);
-    DB=Object.assign(BLANK(),next);
+    DB=Object.assign(BLANK(),next); adoptDay();
     initFilters();
     try{const s=JSON.stringify(DB);localStorage.setItem(LS,s);tabBase=s}catch(e){throw new Error('не хватает места в хранилище браузера')}
     const now=stab(DB), got=now!==before;
@@ -2095,6 +2109,7 @@ function linksHtml(){
   </div>`;
 }
 function rDay(){
+  if(dayFlush) dayFlush();
   const x=day(cur), isT=cur===today(), sc=score(cur);
   const prev=prevDayWith('supp');
   /* Переход по дням живёт в закреплённой шапке: виден при любой прокрутке.
@@ -2619,10 +2634,27 @@ function bindDay(){
   });
   /* недописанный (ещё не сохранённый) текст записи дня забираем сразу:
      иначе его отложенное сохранение затёрло бы строку, дописанную плиткой */
-  const flushNote=()=>{const n=$('#nt'); if(n&&n._t){clearTimeout(n._t); n._t=null;
-    const v=n.value.trim(); v?x.note=v:delete x.note}
-    const g=$('#goodTa'); if(g&&g._t){clearTimeout(g._t); g._t=null;
-    const v=g.value.trim(); v?x.goodNote=v:delete x.goodNote}};
+  /* f — поле дня. Если, пока печатали, в это поле пришли строки извне (агент, другое
+     устройство), дописываем их в конец, а не затираем; el._b — что было при показе. */
+  openDay={d:cur,x};
+  const ntEl=$('#nt'), gtEl=$('#goodTa');
+  if(ntEl) ntEl._b=String(x.note||''); if(gtEl) gtEl._b=String(x.goodNote||'');
+  const commit=(el,f)=>{
+    clearTimeout(el._t); el._t=null;
+    const have=String(x[f]||'');
+    if(have!==el._b){
+      const was=new Set(el._b.split('\n').map(l=>l.trim())), mine=new Set(el.value.split('\n').map(l=>l.trim()));
+      const add=have.split('\n').filter(l=>l.trim()&&!was.has(l.trim())&&!mine.has(l.trim()));
+      if(add.length){ const a=el.selectionStart, b=el.selectionEnd;
+        el.value=el.value.replace(/\s+$/,'')+'\n'+add.join('\n'); try{el.setSelectionRange(a,b)}catch(e){} }
+    }
+    const v=el.value.trim(); v?x[f]=v:delete x[f]; el._b=v;
+  };
+  const flushNote=()=>{ let hit=false;
+    if(ntEl&&ntEl._t){commit(ntEl,'note'); hit=true}
+    if(gtEl&&gtEl._t){commit(gtEl,'goodNote'); hit=true}
+    return hit };
+  dayFlush=()=>{ if(flushNote()) save() };
   const bump=(k,dir)=>{
     const ak=ACTS.find(t=>t.k===k);
     if(ak&&ak.auto){ const c=sleepRegCfg(); toast(!c?'«Режим сна»: задайте пороги кнопкой ⚙ в заголовке «Тело и сон»'
@@ -2655,11 +2687,9 @@ function bindDay(){
   A.addEventListener('pointerdown',holdStart);
   ['pointerup','pointerleave','pointercancel','scroll'].forEach(ev=>A.addEventListener(ev,holdEnd));
   const nt=$('#nt');
-  nt.oninput=()=>{clearTimeout(nt._t);nt._t=setTimeout(()=>{nt._t=null;
-    const v=nt.value.trim(); v?x.note=v:delete x.note; save();},600)};
+  nt.oninput=()=>{clearTimeout(nt._t);nt._t=setTimeout(()=>{commit(nt,'note'); save();},600)};
   const gt=$('#goodTa');
-  if(gt) gt.oninput=()=>{clearTimeout(gt._t);gt._t=setTimeout(()=>{gt._t=null;
-    const v=gt.value.trim(); v?x.goodNote=v:delete x.goodNote;
+  if(gt) gt.oninput=()=>{clearTimeout(gt._t);gt._t=setTimeout(()=>{commit(gt,'goodNote'); const v=x.goodNote;
     /* запись в «Хорошем» сама ставит плитку (20.12.2026, просьба Олега); перерисовку дня не делаем, чтобы не сбить ввод */
     if(v&&!(+x.good)){ x.good=1; const b=$('#acts [data-k="good"]'); if(b){b.classList.add('on'); const n=b.querySelector('.n'); if(n) n.textContent='1'} }
     save();},600)};
@@ -2683,7 +2713,7 @@ function actAsk(a,x,undo){
   const ok=()=>{const t=inp.value.trim().replace(/\s+/g,' ');
     /* с 24.11.2026 строка — только значок и текст: «👥 Бегал с ребятами» */
     /* «Хорошее» пишет в своё поле goodNote под «Дневником дня» (16.12.2026) */
-    if(t&&a.k==='good'){ const g=$('#goodTa'); if(g&&g._t){clearTimeout(g._t);g._t=null;const v=g.value.trim();v?x.goodNote=v:delete x.goodNote}
+    if(t&&a.k==='good'){ if(dayFlush) dayFlush();
       x.goodNote=x.goodNote?String(x.goodNote).replace(/\s+$/,'')+'\n'+t:t; save(); toast('Записано в «Хорошее»') }
     else if(t){ const line=`${a.ic} ${t}`;
       x.note=x.note?String(x.note).replace(/\s+$/,'')+'\n'+line:line; save(); toast('Записано в дневник дня') }
@@ -5784,9 +5814,26 @@ const flushPush=()=>{
   if(SY.timer){clearTimeout(SY.timer);SY.timer=null;syncNow(false).catch(()=>{})}
   else if(SY.pending&&!SY.busy){SY.pending=false;syncNow(false).catch(()=>{})}
 };
-document.addEventListener('visibilitychange',()=>{if(document.hidden)flushPush();else{if(tabCatchUp())renderSafe();syncOnReturn()}});
-window.addEventListener('focus',syncOnReturn);
-window.addEventListener('pagehide',flushPush);
+/* Наступил новый день, а приложение не закрывали (31.12.2026): экран оставался на вчера
+   с подписью «Сегодня», и утренние записи уходили во вчера. До 4 утра день не переключаем
+   (вечер дописывают после полуночи), только исправляем подпись; потом открываем сегодня.
+   Пока курсор в поле — ждём. */
+let rollT=today(), rollFrom='';
+function dayRoll(){
+  const T=today(), a=document.activeElement;
+  if(T===rollT&&!rollFrom) return;
+  if($('#modal').classList.contains('on')||(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+  let paint=false;
+  if(T!==rollT){ rollFrom=cur===rollT?rollT:''; rollT=T; paint=true }
+  if(rollFrom&&new Date().getHours()>=4){ if(cur===rollFrom){cur=T; paint=true} rollFrom='' }
+  else if(rollFrom&&cur!==rollFrom) rollFrom='';
+  if(paint) renderSafe();
+}
+setInterval(dayRoll,60000);
+const flushAll=()=>{ if(dayFlush) dayFlush(); flushPush() };
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flushAll();else{if(tabCatchUp())renderSafe();dayRoll();syncOnReturn()}});
+window.addEventListener('focus',()=>{dayRoll();syncOnReturn()});
+window.addEventListener('pagehide',flushAll);
 /* общие настройки поменяли в бюджете или медкарте (в соседней вкладке) */
 function luzDiaryOnShared(){
   const before=CFG.clientId;
@@ -5796,7 +5843,7 @@ function luzDiaryOnShared(){
   if(tab==='day'||tab==='life') renderSafe();
 }
 window.addEventListener('storage',e=>{ if(e.key===LUZ_SHARED) luzDiaryOnShared(); if(e.key===LS&&tabCatchUp()) renderSafe() });
-window.addEventListener('beforeunload',flushPush);
+window.addEventListener('beforeunload',flushAll);
 /* Кнопка 🔄 в шапке — как в медкарте: одно нажатие сразу запускает обмен.
    Не настроено (нет Client ID) или страница открыта с диска — открываем
    окно синхронизации, там и объяснение, и настройки. */
