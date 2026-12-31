@@ -81,14 +81,18 @@ nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:50;
 .ro.out>b{color:var(--accent);white-space:nowrap;font-size:14px}
 .row{display:flex;align-items:center;gap:9px}
 /* Дневник эмоций: отдельная кнопка под рядом разделов и разборы под записями */
-.emo-open{display:flex;align-items:center;gap:10px;width:100%;margin:10px 0 0;padding:12px 15px;font:inherit;font-weight:600;
-  text-align:left;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);cursor:pointer}
-.emo-open .n{margin-left:auto;font-weight:400;color:var(--ink-3);font-size:13px}
-.emo-open.on{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 45%,transparent);color:var(--accent)}
+.emo-mon{margin:16px 4px 8px;font-size:12.5px;font-weight:600;color:var(--ink-3)}
+.emo-entry>summary{list-style:none;display:flex;gap:10px;align-items:flex-start;padding:6px 0;color:var(--ink);font-size:14px;cursor:pointer}
+.emo-entry>summary::-webkit-details-marker{display:none}
+.emo-d{flex:0 0 50px;white-space:nowrap;font-weight:600;color:var(--accent);font-size:13px;line-height:1.5}
+.emo-p{flex:1;min-width:0;line-height:1.5;color:var(--ink-2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.emo-entry[open] .emo-p{display:none}.emo-entry[open]>summary{justify-content:space-between}
+.emo-m{flex:none;font-size:14px}
+.emo-t{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;padding:2px 0 10px}
 .psy{margin:2px 0 6px 2px;border-left:3px solid var(--accent-soft);padding-left:10px}
 .psy summary{cursor:pointer;font-size:12.5px;color:var(--accent);padding:3px 0}
 .psy .ai-text{font-size:13.5px;padding:4px 0 2px}
-.emo-entry{padding:8px 12px}
+.emo-entry{padding:6px 13px;margin-bottom:8px}
 .emo-entry .psy{margin-bottom:2px}
 /* Срок пребывания по штампу: строка вверху вкладки «Жизнь».
    Цвет предупреждает заранее: за неделю — акцент, в последние 3 дня и после — красный. */
@@ -1889,7 +1893,7 @@ const TABS=[
  {id:'notes',f:'life',name:'Опыт',icon:'<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v5h4"/><path d="M9 12h7M9 16h5"/>'}
 ];
 $('#tabbar').innerHTML=TABS.map(t=>`<button class="tab${t.id==='day'?' on':''}" data-tab="${t.id}"${t.f?` data-f="${t.f}"`:''}><svg viewBox="0 0 24 24">${t.icon}</svg>${t.name}</button>`).join('');
-$('#tabbar').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;if(b.dataset.f){nfold=b.dataset.f;localStorage.setItem('nfold',nfold);nsec='__'}go(b.dataset.tab)};
+$('#tabbar').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;if(b.dataset.f){nfold=b.dataset.f;localStorage.setItem('nfold',nfold);nsec=(nfold==='me'&&emoSecKey())||'__'}go(b.dataset.tab)};
 function go(id){
   if(tab==='notes'&&id!=='notes'){zhOpen=false;zhTaps=0;if(nsec===HIDDEN_SEC){nsec='';initFilters()}}
   if(tab==='hero'&&id!=='hero'){heroRom=false;heroTaps=0}
@@ -2672,6 +2676,8 @@ function bindDay(){
     const a=ACTS.find(t=>t.k===k);
     /* «Отмена» в окне (11.12.2026): снять засчитанное нажатие, если оно что-то прибавило */
     if(a&&a.ask) actAsk(a,x,()=>{ if((+x[k]||0)>before) bump(k,-1) });
+    /* «Разбор эмоций» сразу открывает новую запись в «Дневнике эмоций» (31.12.2026) */
+    else if(k==='emo'&&emoSecKey()) emoSheet({date:cur,undo:()=>{ if((+x[k]||0)>before) bump(k,-1) }});
     else if(a&&TILE_DESC[k]&&(+x[k]||0)>before) toast(a.ic+' '+TILE_DESC[k]);
   };
   A.oncontextmenu=e=>{const b=e.target.closest('[data-k]');if(!b)return;
@@ -5062,7 +5068,7 @@ function micPaint(){
 const emoSecKey=()=>(NSEC().find(([k,n])=>/дневник эмоций/i.test(n))||[])[0];
 const psyHash=t=>{let h=5381;for(const c of String(t))h=((h*33)^c.codePointAt(0))>>>0;return 'p'+h.toString(36)};
 const psyGet=t=>(DB.psy||{})[psyHash(t)];
-const psyBusy={}; let psyOpen='';
+const psyBusy={};
 const PSY_SYS=`Ты бережный и опытный психолог (КПТ, эмоционально-фокусированная терапия, ненасильственное общение).
 Тебе дают запись из дневника эмоций и, для контекста, все прошлые записи того же человека: по ним ты знаешь его историю, повторяющиеся темы и как он менялся.
 Ответь по-русски, тепло и конкретно, без морализаторства и без диагнозов. Обращайся на «ты». Коротко, пунктами.
@@ -5090,7 +5096,7 @@ async function psyRun(i){
        Так отметка появится и для записи, сделанной раньше или на устройстве
        со старой версией, где новая запись плитку ещё не ставила */
     const d=day(today()), mark=!(+d.emo>0); if(mark) d.emo=1;
-    psyOpen=h; save(); toast(mark?'Разбор готов · 💭 отмечен «Разбор эмоций»':'Разбор готов');
+    emoOpened.add(h); save(); toast(mark?'Разбор готов · 💭 отмечен «Разбор эмоций»':'Разбор готов');
   }catch(e){ toast(aiErr(e)) }
   finally{ delete psyBusy[h]; if(tab==='notes') rNotes() }
 }
@@ -5101,6 +5107,85 @@ const NFOLD=[['me','🧭 Я и мои правила'],['life','📖 Жизнь 
 const NFOLD_ME=['self','umuwdj85rze73i','umtmj4xsy8p9ah','grow','uhabits','rules','talk','uprinc','umwepjhq5cavek','insights'];
 const nFoldOf=k=>NFOLD_ME.includes(k)||k===emoSecKey()?'me':'life';
 let nfold=localStorage.getItem('nfold')||'';
+/* ---------- Экран «Дневник эмоций» (31.12.2026) ----------
+   Первая половина вкладки «Я» (вторая — «Обо мне», обычные заметки). Записи свёрнуты:
+   дата, начало текста и 🧠, если есть разбор; полный текст и разбор — по нажатию.
+   Порядок и месяцы — по дате в начале записи («ДД.ММ.ГГГГ — текст»), номер записи
+   в DB.notes при этом не меняется: по нему работают правка, удаление и psyRun. */
+const emoOpened=new Set(); let emoQ='';
+const emoSplit=t=>{const m=/^\s*(\d{1,2})\.(\d{1,2})\.(\d{4})\s*[—–-]?\s*([\s\S]*)$/.exec(String(t));
+  const d=m&&`${m[3]}-${pad(+m[2])}-${pad(+m[1])}`; return m&&isDate(d)?{d,t:m[4]}:{d:'',t:String(t)}};
+const meSeg=(emoKey,isEmo)=>`<div class="seg" id="meSeg"><button data-v="emo" class="${isEmo?'on':''}">📓 Эмоции ${(DB.notes[emoKey]||[]).length}</button>
+  <button data-v="me" class="${isEmo?'':'on'}">🧭 Обо мне</button></div>`;
+function bindMeSeg(emoKey){
+  const g=$('#meSeg'); if(g) g.onclick=e=>{const b=e.target.closest('[data-v]'); if(!b) return; nsec=b.dataset.v==='emo'?emoKey:'__'; rNotes()};
+}
+function rEmo(key){
+  const L=(DB.notes[key]||[]).map((raw,i)=>({i,raw,h:psyHash(raw),...emoSplit(raw)})).filter(o=>typeof o.raw==='string');
+  L.sort((a,b)=>a.d===b.d?a.i-b.i:a.d<b.d?1:-1);
+  const mon=d=>d?pISO(d).toLocaleDateString('ru',{month:'long',year:'numeric'}).replace(' г.',''):'Без даты';
+  const groups=[]; for(const o of L){const m=mon(o.d); if(!groups.length||groups[groups.length-1].m!==m) groups.push({m,a:[]}); groups[groups.length-1].a.push(o)}
+  const one=o=>{const p=psyGet(o.raw), busy=psyBusy[o.h];
+    return `<details class="card emo-entry" data-h="${o.h}" data-i="${o.i}"${emoOpened.has(o.h)?' open':''}>
+      <summary><span class="emo-d">${o.d?pISO(o.d).toLocaleDateString('ru',{day:'numeric',month:'short'}).replace('.',''):'—'}</span><span class="emo-p">${esc(o.t.replace(/\s+/g,' ').slice(0,180))}</span><span class="emo-m">${busy?'⏳':p?'🧠':''}</span></summary>
+      <div class="emo-t">${hl(o.t)}</div>
+      ${p?`<details class="psy" open><summary>🧠 Разбор психолога · ${esc(new Date(p.at).toLocaleDateString('ru',{day:'numeric',month:'short'}))}</summary><div class="ai-text">${aiHtml(p.text)}</div></details>`:''}
+      <div class="row" style="margin:8px 0 6px;flex-wrap:wrap"><button class="btn sm${p?'':' primary'} psyBtn" data-i="${o.i}"${busy?' disabled':''}>${busy?'Психолог думает…':p?'🧠 Разобрать заново':'🧠 Разобрать'}</button>
+        <button class="btn sm nedit" data-i="${o.i}">✎ Изменить</button><span class="spacer"></span>
+        <button class="btn sm ghost nd" data-i="${o.i}" title="Удалить запись" aria-label="Удалить запись">✕</button></div>
+    </details>`};
+  $('#v-notes').innerHTML=`
+  <div class="card">${meSeg(key,true)}
+    <div class="row" style="margin-top:11px"><button class="btn primary" id="nAdd" style="flex:1">+ Запись</button>
+    ${SR?'<button class="btn" id="nVoice" style="flex:1">🎙 Голосом</button>':''}</div>
+    ${L.length?`<input type="search" id="emoS" name="emo-search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Поиск по записям и разборам" value="${esc(emoQ)}" style="margin-top:11px">`:''}
+  </div>
+  ${groups.map(g=>`<div class="emo-grp"><div class="emo-mon">${esc(g.m.charAt(0).toUpperCase()+g.m.slice(1))} · <span>${g.a.length}</span></div>${g.a.map(one).join('')}</div>`).join('')}
+  <div class="empty" id="emoNone" style="display:none">Ничего не найдено</div>
+  ${L.length?'':'<div class="empty">Записей пока нет</div>'}`;
+  bindMeSeg(key);
+  $('#nAdd').onclick=()=>emoSheet({});
+  const nv=$('#nVoice'); if(nv) nv.onclick=()=>emoSheet({voice:true});
+  $$('.emo-entry').forEach(e=>e.addEventListener('toggle',()=>{e.open?emoOpened.add(e.dataset.h):emoOpened.delete(e.dataset.h)}));
+  $$('#v-notes .psyBtn').forEach(b=>b.onclick=()=>psyRun(+b.dataset.i));
+  $$('#v-notes .nedit').forEach(b=>b.onclick=()=>editNote(+b.dataset.i));
+  $$('#v-notes .nd').forEach(b=>b.onclick=()=>{
+    if(!confirm('Удалить запись вместе с разбором?')) return;
+    const gone=DB.notes[key].splice(+b.dataset.i,1)[0];
+    if(DB.psy&&typeof gone==='string') delete DB.psy[psyHash(gone)];
+    save(); rNotes()});
+  const s=$('#emoS'); if(!s) return;
+  const txt=new Map(L.map(o=>[String(o.i),(o.raw+' '+((psyGet(o.raw)||{}).text||'')).toLowerCase()]));
+  const run=()=>{emoQ=s.value; const q=emoQ.trim().toLowerCase(); let any=0;
+    $$('.emo-grp').forEach(g=>{let n=0; g.querySelectorAll('.emo-entry').forEach(e=>{const hit=!q||txt.get(e.dataset.i).includes(q); e.style.display=hit?'':'none'; if(hit)n++});
+      g.style.display=n?'':'none'; g.querySelector('.emo-mon span').textContent=n; any+=n});
+    $('#emoNone').style.display=any?'none':''};
+  s.oninput=run; if(emoQ) run();
+}
+/* Новая запись эмоций: с экрана «Эмоции» и с плитки «Разбор эмоций» на «Дне».
+   Дата в начало ставится сама. date — день записи; undo — вызов с плитки: «Отмена» снимает нажатие. */
+function emoSheet({date=today(),undo=null,voice=false}){
+  const key=emoSecKey(); if(!key) return;
+  openSheet(`<h2>📓 Дневник эмоций${date===today()?'':' · '+fmtD(date)}</h2>
+    <textarea id="ntx" style="min-height:160px" placeholder="Что случилось, что почувствовал, что подумал"></textarea>
+    ${SR?micHTML():''}
+    <div class="row" style="margin-top:14px;gap:8px"><button class="btn" id="emC" style="flex:1">Отмена</button>
+      ${undo?'<button class="btn" data-close style="flex:1">Пропустить</button>':''}
+      <button class="btn primary" id="nok" style="flex:1">Записать</button></div>
+    ${undo?'<div class="small muted" style="margin-top:6px">«Отмена» снимает нажатие, «Пропустить» засчитывает плитку без записи.</div>':''}`);
+  if(SR) bindMic('#ntx');
+  if(voice&&SR) micStart($('#ntx'));
+  setTimeout(()=>{const t=$('#ntx'); if(t) t.focus()},80);
+  $('#emC').onclick=()=>{closeSheet(); if(undo) undo()};
+  $('#nok').onclick=()=>{
+    const t=$('#ntx').value.trim(); if(!t) return toast('Пусто');
+    const [y,m,d]=date.split('-'), rec=emoSplit(t).d?t:`${d}.${m}.${y} — ${t}`;
+    DB.notes[key]=DB.notes[key]||[]; DB.notes[key].unshift(rec); emoOpened.add(psyHash(rec)); emoQ='';
+    /* запись сама ставит плитку «Разбор эмоций», если она ещё не стоит */
+    const x=day(date), mark=!(+x.emo>0); if(mark){ x.emo=1; if(!DB.days[date]) DB.days[date]=x }
+    save(); closeSheet(); if(tab==='notes') rNotes(); else if(tab==='day') rDay();
+    toast(mark?'Записано · 💭 отмечен «Разбор эмоций»':'Записано в «Дневник эмоций»')};
+}
 function rNotes(){
   initFilters();
   DB.notes.free=DB.notes.free||[];
@@ -5111,15 +5196,15 @@ function rNotes(){
   const vis=NSEC().filter(([k])=>(k!==HIDDEN_SEC||zhOpen)&&k!==emoKey&&k!=='books'&&nFoldOf(k)===nfold);
   if(nsec!==emoKey&&!vis.some(([k])=>k===nsec)&&vis.length){nsec=vis[0][0]}
   if(nsec===emoKey&&nfold!=='me'){nsec=(vis[0]||[nsec])[0]}
-  const isEmo=!!emoKey&&nsec===emoKey;
+  if(emoKey&&nsec===emoKey) return rEmo(emoKey);
   const list=DB.notes[nsec]||[];
   $('#v-notes').innerHTML=`
   <div class="card">
+    ${emoKey&&nfold==='me'?meSeg(emoKey,false)+'<div style="height:12px"></div>':''}
     <h2 id="nTitle" style="margin-bottom:10px;user-select:none">Заметки${zhOpen?' <span class="small" style="color:var(--accent-2);font-weight:400">· скрытое открыто</span>':''}</h2>
     <div class="chips">${vis.map(([k,n])=>
     `<button class="chip ns ${nsec===k?'on':''}" data-s="${k}">${aiSecOn('notes',k)?'<span class="chip-ai" title="Доступен ИИ">🤖</span>':''}${n} ${(DB.notes[k]||[]).length}</button>`).join('')}
     <button class="chip ns" id="nsecBtn" title="Управление разделами">⚙</button></div></div>
-    ${emoKey&&nfold==='me'?`<button class="emo-open${isEmo?' on':''}" id="emoOpen">${esc(secName('notes',emoKey))}<span class="n">${(DB.notes[emoKey]||[]).length}</span></button>`:''}
     <div class="small muted" style="margin:2px 2px 0">Тап по заметке — правка и перенос, ⚙ — управление разделами</div>
     <!-- «+ Добавить» отделено от ряда разделов подсказкой: рядом с «⚙» их путали -->
     <div class="row" style="margin:11px 2px"><button class="btn sm" id="nAdd">+ Добавить заметку</button>
@@ -5127,16 +5212,13 @@ function rNotes(){
       <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/>
       <path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Голосом</button>`:''}
     ${zhOpen?'<span class="spacer"></span><button class="btn sm ghost" id="nLock">Скрыть</button>':''}</div>
-  ${list.length?`${isEmo?'':'<div class="card">'}${list.map((item,i)=>{
+  ${list.length?`<div class="card">${list.map((item,i)=>{
     const book=nsec==='books', b=book&&(typeof item==='object'?item:{text:item,read:false});
     const text=book?b.text:item;
-    /* «Дневник эмоций» (25.11.2026): каждая запись — своя карточка, вместе с разбором психолога */
-    return `${isEmo?'<div class="card emo-entry">':''}<div class="row" style="align-items:flex-start;padding:7px 0;${isEmo?'':'border-bottom:1px solid var(--line-soft)'}">
+    return `<div class="row" style="align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--line-soft)">
       ${book?`<button class="btn ghost bookRead${b.read?' on':''}" data-i="${i}" title="${b.read?'Отметить как непрочитанную':'Отметить как прочитанную'}" aria-label="${b.read?'Непрочитанная':'Прочитанная'}">${b.read?'✓':'○'}</button>`:''}
       <span class="nedit" data-i="${i}" style="flex:1;cursor:pointer;${book&&b.read?'color:var(--ink-3);text-decoration:line-through':''}">${hl(text)}</span>
-      ${isEmo?`<button class="btn ghost psyBtn" data-i="${i}" title="${psyGet(text)?'Разобрать заново':'Разбор ИИ-психологом'}">${psyBusy[psyHash(text)]?'…':'🧠'}</button>`:''}
-      <button class="btn ghost nd" data-i="${i}" title="Удалить">✕</button></div>
-      ${isEmo&&psyGet(text)?`<details class="psy"${psyOpen===psyHash(text)?' open':''}><summary>🧠 Разбор психолога · ${esc(new Date(psyGet(text).at).toLocaleDateString('ru',{day:'numeric',month:'short'}))}</summary><div class="ai-text">${aiHtml(psyGet(text).text)}</div></details>`:''}${isEmo?'</div>':''}`}).join('')}${isEmo?'':'</div>'}`
+      <button class="btn ghost nd" data-i="${i}" title="Удалить">✕</button></div>`}).join('')}</div>`
     :'<div class="empty">Пусто</div>'}`;
   $$('.nf').forEach(b=>b.onclick=()=>{nfold=b.dataset.f;localStorage.setItem('nfold',nfold);nsec='__';rNotes()});
   $$('.ns').forEach(b=>b.onclick=()=>{if(b.id==='nsecBtn') sectionsSheet('notes',rNotes);else{nsec=b.dataset.s;rNotes()}});
@@ -5150,11 +5232,9 @@ function rNotes(){
   const lk=$('#nLock'); if(lk)lk.onclick=()=>{zhOpen=false;nsec='';initFilters();rNotes()};
   $$('.nd').forEach(b=>b.onclick=()=>{
     if(!confirm('Удалить?'))return;
-    const gone=DB.notes[nsec].splice(+b.dataset.i,1)[0];
-    if(isEmo&&DB.psy&&typeof gone==='string') delete DB.psy[psyHash(gone)];
+    DB.notes[nsec].splice(+b.dataset.i,1);
     save();rNotes()});
-  const eo=$('#emoOpen'); if(eo) eo.onclick=()=>{nsec=emoKey;rNotes()};
-  $$('.psyBtn').forEach(b=>b.onclick=()=>psyRun(+b.dataset.i));
+  if(emoKey) bindMeSeg(emoKey);
   $$('.bookRead').forEach(b=>b.onclick=e=>{
     e.stopPropagation(); const x=DB.notes.books[+b.dataset.i];
     if(typeof x==='string') DB.notes.books[+b.dataset.i]={id:uid(),text:x,read:true};
@@ -5178,6 +5258,7 @@ function rNotes(){
    даёт к нему доступ только по жесту пользователя, а через setTimeout
    жест уже потерян. */
 function addNote(voice){
+  if(nsec&&nsec===emoSecKey()) return emoSheet({voice});
   openSheet(`<h2>Заметка · ${secName('notes',nsec)}</h2>
     <textarea id="ntx" placeholder="Текст"></textarea>
     ${voice?micHTML(false):''}
@@ -5188,12 +5269,7 @@ function addNote(voice){
   $('#nok').onclick=()=>{const t=$('#ntx').value.trim();if(!t)return toast('Пусто');
     DB.notes[nsec]=DB.notes[nsec]||[];
     DB.notes[nsec].unshift(nsec==='books'?{id:uid(),text:t,read:false}:t);
-    /* новая запись в «Дневнике эмоций» сама ставит сегодня плитку «Разбор эмоций»
-       (если она ещё не стоит; несколько записей балл не раздувают) */
-    let emoMark=false;
-    if(nsec&&nsec===emoSecKey()){ const d=day(today()); if(!(+d.emo>0)){ d.emo=1; emoMark=true } }
-    save();closeSheet();rNotes();
-    if(emoMark) toast('💭 Отмечен «Разбор эмоций» за сегодня')};
+    save();closeSheet();rNotes();};
 }
 /* Правка заметки: текст, тип и раздел в одном окне. Смена раздела —
    это перенос: запись уходит из текущего списка в начало выбранного.
