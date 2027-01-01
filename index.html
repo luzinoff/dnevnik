@@ -5075,9 +5075,12 @@ const PSY_SYS=`Ты бережный и опытный психолог (КПТ,
 **Что ты чувствуешь** — назови эмоции точными словами и что, вероятно, лежит под ними.
 **Какая потребность задета** — справедливость, безопасность, уважение, автономия и т. п.
 **Мысли-ловушки** — автоматические мысли и возможные когнитивные искажения, мягко.
-**Что можно сделать** — 2–3 конкретных шага: что сделать с телом и эмоцией сейчас и как ответить конструктивно; если запись про других людей — готовая фраза или действие на следующий раз.
-**Сверка с принципами** — сверь запись со всем разделом «Принципы из прочитанного» (это его собственные правила, включая теорию игр): выбери 1–3 правила, которые прямо относятся к ситуации; где он им уже следует, а где поступил вопреки, и какое правило применить сейчас. Цитируй правило коротко. Если ни одно не подходит, пропусти пункт.
-**Закономерность** — только если она видна по прошлым записям, иначе пропусти этот пункт.`;
+**Доказательства против** — если в записи есть мысль-приговор о себе («результатов нет», «я маленький», «ничего не получается», «я не справлюсь», «день выброшен»), найди в прошлых записях 2–4 конкретных факта, которые ей противоречат: успехи, сделанные шаги, случаи, когда страх не сбылся, заметный рост. Каждый с датой записи (ДД.ММ) и коротко своими словами. Ничего не выдумывай: только то, что есть в записях. Если такой мысли нет или фактов не нашлось, пропусти пункт.
+**Что можно сделать** — 2–3 конкретных шага: что сделать с телом и эмоцией сейчас и как ответить конструктивно; если запись про других людей — готовая фраза или действие на следующий раз. Не повторяй шаги и техники из прошлых разборов (их дают ниже): если дыхание или «попроси помощи» уже советовались, предложи другое или спроси, что из прошлого получилось.
+**Другая сторона** — только если запись про конфликт или обиду на другого человека: мягко предположи, что мог чувствовать и какая потребность могла быть у того человека. Без оправдания его поступка и без упрёка.
+**Сверка с принципами** — только если какое-то правило из раздела «Принципы из прочитанного» (его собственные правила, включая теорию игр) прямо относится к ситуации: одно-два правила, коротко процитируй и скажи, как его применить сейчас. Не оценивай, где он «поступил вопреки». Если прямо подходящего правила нет, пропусти пункт.
+**Закономерность** — только если она видна по прошлым записям, иначе пропусти этот пункт.
+Если запись радостная или про успех, разбирай иначе: что именно сработало, какой его ресурс или навык проявился, как повторить это в следующий раз, и какой рост это показывает по сравнению с прошлыми записями. Мысли-ловушки тогда пропусти.`;
 async function psyRun(i){
   /* психолог разбирает только «Дневник эмоций»; скрытый «Ж» наружу не уходит никогда */
   if(nsec===HIDDEN_SEC||nsec!==emoSecKey()) return;
@@ -5090,7 +5093,10 @@ async function psyRun(i){
   psyBusy[h]=true; rNotes(); toast('Психолог думает… обычно 10–40 секунд');
   try{
     const princ=principlesText();
-    const r=await aiCall(PSY_SYS,`Запись для разбора:\n${text}\n\n`+(past?`Прошлые записи (новые сверху):\n${past}`:'Прошлых записей нет.')+(princ?`\n\nПринципы из прочитанного (выписки владельца из статей, с ними он сверяет свою жизнь):\n${princ}`:''),{temperature:0.6});
+    /* 01.01.2027: шаги из трёх последних разборов, чтобы психолог не повторял одни и те же советы */
+    const prevSteps=list.slice(i+1).map(t=>typeof t==='string'&&psyGet(t)).filter(Boolean).slice(0,3)
+      .map(a=>{const m=/Что можно сделать\**([\s\S]*?)(?:\n\s*\**(?:Другая сторона|Сверка с принципами|Закономерность)|$)/.exec(a.text); return (m?m[1]:'').trim().slice(0,1200)}).filter(Boolean);
+    const r=await aiCall(PSY_SYS,`Запись для разбора:\n${text}\n\n`+(past?`Прошлые записи (новые сверху):\n${past}`:'Прошлых записей нет.')+(prevSteps.length?`\n\nШаги из последних разборов (не повторяй их):\n${prevSteps.map(x=>'---\n'+x).join('\n')}`:'')+(princ?`\n\nПринципы из прочитанного (выписки владельца из статей, с ними он сверяет свою жизнь):\n${princ}`:''),{temperature:0.6});
     DB.psy=DB.psy||{}; DB.psy[h]={text:r.text,at:Date.now(),model:r.model};
     /* разбор психологом — это тоже «Разбор эмоций»: ставим плитку за сегодня.
        Так отметка появится и для записи, сделанной раньше или на устройстве
@@ -5099,6 +5105,39 @@ async function psyRun(i){
     emoOpened.add(h); save(); toast(mark?'Разбор готов · 💭 отмечен «Разбор эмоций»':'Разбор готов');
   }catch(e){ toast(aiErr(e)) }
   finally{ delete psyBusy[h]; if(tab==='notes') rNotes() }
+}
+
+/* ---------- Итог месяца по «Дневнику эмоций» (01.01.2027, просьба Олега) ----------
+   Психолог разбирает все записи одного месяца целиком: главные темы, что изменилось,
+   рост, что повторяется, фокус на следующий месяц. Для сравнения ему дают итоги
+   трёх прошлых месяцев. Хранится в DB.psyMonth['ГГГГ-ММ'] = {text, at, model, n},
+   n — сколько записей было в месяце; если записей стало больше, кнопка зовёт обновить. */
+const PSY_MONTH_SYS=`Ты бережный и опытный психолог (КПТ, эмоционально-фокусированная терапия). Тебе дают все записи одного человека из его дневника эмоций за один месяц (по порядку дат) и, если есть, твои итоги прошлых месяцев.
+Задача — итог месяца, чтобы потом по итогам разных месяцев он видел, что его беспокоило, как менялись его проблемы и как он рос.
+Ответь по-русски, на «ты», тепло и конкретно, без морализаторства и диагнозов. Пунктами, коротко. Ничего не выдумывай: только то, что есть в записях; ссылайся на даты (ДД.ММ).
+**Главные темы месяца** — 3–5 тем по убыванию веса: название темы, сколько записей и даты, суть в одной-двух фразах.
+**Что изменилось** — внутри месяца (начало против конца) и, если даны прошлые итоги, по сравнению с прошлыми месяцами: что ушло, что стало легче, что обострилось, что появилось нового.
+**Рост** — конкретные признаки роста и сделанные шаги с датами.
+**Что повторяется** — петли и реакции, которые держатся весь месяц; мягко, что под ними может лежать.
+**Фокус на следующий месяц** — одна главная тема и 2–3 маленьких проверяемых шага.
+**Одной фразой** — каким был этот месяц.`;
+const psyMonBusy={};
+async function psyMonthRun(key,ym){
+  if(key!==emoSecKey()||psyMonBusy[ym]) return;
+  const L=(DB.notes[key]||[]).filter(t=>typeof t==='string').map(t=>({t,...emoSplit(t)})).filter(o=>o.d&&o.d.slice(0,7)===ym)
+    .sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+  if(!L.length) return toast('В этом месяце нет записей');
+  const old=(DB.psyMonth||{})[ym]; if(old&&!confirm('Сделать итог месяца заново? Прежний заменится.')) return;
+  const prev=Object.keys(DB.psyMonth||{}).filter(k=>k<ym).sort().slice(-3)
+    .map(k=>`Итог ${k}:\n${String(DB.psyMonth[k].text).slice(0,3000)}`).join('\n\n');
+  let body=''; for(const o of L){ if(body.length>80000) break; body+=(body?'\n\n':'')+o.t.replace(/^\s*\d{1,2}\.\d{1,2}\.\d{4}\s*[—–-]?\s*/,'').trim().replace(/^/,`${o.d.slice(8)}.${o.d.slice(5,7)} — `)}
+  psyMonBusy[ym]=true; rNotes(); toast('Психолог подводит итог месяца… до минуты');
+  try{
+    const r=await aiCall(PSY_MONTH_SYS,`Месяц: ${ym}. Записей: ${L.length}.\n\nЗаписи месяца:\n${body}`+(prev?`\n\nТвои итоги прошлых месяцев:\n${prev}`:'\n\nИтогов прошлых месяцев пока нет.'),{temperature:0.5});
+    DB.psyMonth=DB.psyMonth||{}; DB.psyMonth[ym]={text:r.text,at:Date.now(),model:r.model,n:L.length};
+    save(); toast('Итог месяца готов');
+  }catch(e){ toast(aiErr(e)) }
+  finally{ delete psyMonBusy[ym]; if(tab==='notes') rNotes() }
 }
 
 /* Две папки заметок (13.12.2026, по просьбе Олега): внутреннее и внешнее. Разделы не сливаются,
@@ -5124,7 +5163,11 @@ function rEmo(key){
   const L=(DB.notes[key]||[]).map((raw,i)=>({i,raw,h:psyHash(raw),...emoSplit(raw)})).filter(o=>typeof o.raw==='string');
   L.sort((a,b)=>a.d===b.d?a.i-b.i:a.d<b.d?1:-1);
   const mon=d=>d?pISO(d).toLocaleDateString('ru',{month:'long',year:'numeric'}).replace(' г.',''):'Без даты';
-  const groups=[]; for(const o of L){const m=mon(o.d); if(!groups.length||groups[groups.length-1].m!==m) groups.push({m,a:[]}); groups[groups.length-1].a.push(o)}
+  const groups=[]; for(const o of L){const m=mon(o.d); if(!groups.length||groups[groups.length-1].m!==m) groups.push({m,ym:o.d?o.d.slice(0,7):'',a:[]}); groups[groups.length-1].a.push(o)}
+  /* итог месяца (01.01.2027): свёрнутый разбор под заголовком месяца и кнопка */
+  const monSum=g=>{if(!g.ym) return ''; const s=(DB.psyMonth||{})[g.ym], busy=psyMonBusy[g.ym], n=g.a.length, stale=s&&s.n!==n;
+    return (s?`<details class="psy psym"><summary>🧭 Итог месяца · ${esc(new Date(s.at).toLocaleDateString('ru',{day:'numeric',month:'short'}))}${stale?' · есть новые записи':''}</summary><div class="ai-text">${aiHtml(s.text)}</div></details>`:'')
+      +`<div class="row" style="margin:0 2px 8px"><button class="btn sm${s&&!stale?'':' primary'} psyMonBtn" data-ym="${g.ym}"${busy?' disabled':''}>${busy?'Подводим итог…':s?(stale?'🧭 Обновить итог месяца':'🧭 Итог заново'):'🧭 Итог месяца'}</button></div>`};
   const one=o=>{const p=psyGet(o.raw), busy=psyBusy[o.h];
     return `<details class="card emo-entry" data-h="${o.h}" data-i="${o.i}"${emoOpened.has(o.h)?' open':''}>
       <summary><span class="emo-d">${o.d?pISO(o.d).toLocaleDateString('ru',{day:'numeric',month:'short'}).replace('.',''):'—'}</span><span class="emo-p">${esc(o.t.replace(/\s+/g,' ').slice(0,180))}</span><span class="emo-m">${busy?'⏳':p?'🧠':''}</span></summary>
@@ -5140,7 +5183,7 @@ function rEmo(key){
     ${SR?'<button class="btn" id="nVoice" style="flex:1">🎙 Голосом</button>':''}</div>
     ${L.length?`<input type="search" id="emoS" name="emo-search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Поиск по записям и разборам" value="${esc(emoQ)}" style="margin-top:11px">`:''}
   </div>
-  ${groups.map(g=>`<div class="emo-grp"><div class="emo-mon">${esc(g.m.charAt(0).toUpperCase()+g.m.slice(1))} · <span>${g.a.length}</span></div>${g.a.map(one).join('')}</div>`).join('')}
+  ${groups.map(g=>`<div class="emo-grp"><div class="emo-mon">${esc(g.m.charAt(0).toUpperCase()+g.m.slice(1))} · <span>${g.a.length}</span></div>${monSum(g)}${g.a.map(one).join('')}</div>`).join('')}
   <div class="empty" id="emoNone" style="display:none">Ничего не найдено</div>
   ${L.length?'':'<div class="empty">Записей пока нет</div>'}`;
   bindMeSeg(key);
@@ -5148,6 +5191,7 @@ function rEmo(key){
   const nv=$('#nVoice'); if(nv) nv.onclick=()=>emoSheet({voice:true});
   $$('.emo-entry').forEach(e=>e.addEventListener('toggle',()=>{e.open?emoOpened.add(e.dataset.h):emoOpened.delete(e.dataset.h)}));
   $$('#v-notes .psyBtn').forEach(b=>b.onclick=()=>psyRun(+b.dataset.i));
+  $$('#v-notes .psyMonBtn').forEach(b=>b.onclick=()=>psyMonthRun(key,b.dataset.ym));
   $$('#v-notes .nedit').forEach(b=>b.onclick=()=>editNote(+b.dataset.i));
   $$('#v-notes .nd').forEach(b=>b.onclick=()=>{
     if(!confirm('Удалить запись вместе с разбором?')) return;
