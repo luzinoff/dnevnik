@@ -167,6 +167,11 @@ textarea{resize:vertical;min-height:90px;line-height:1.6}
 .pill.on .box svg{opacity:1}
 .pill .nm{flex:1;min-width:0}
 /* Дела: строка срока под текстом */
+.lrow{padding:7px 10px!important;min-height:0!important;gap:8px!important;font-size:14px}
+.lrow .nm{line-height:1.3}
+.lrow .lm{float:right;margin-left:6px;font-size:11.5px;color:var(--ink-3);white-space:nowrap}
+.lhd .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.lhd .chip{flex:none}
 .tdm{display:block;font-size:12.5px;color:var(--ink-3);margin-top:2px}
 .tdpl{color:var(--accent);text-decoration:none}
 .tdmb{display:inline-block;font-size:12px;color:#8e6bd8;background:rgba(142,107,216,.14);border-radius:6px;padding:1px 7px;margin-top:3px}
@@ -3080,7 +3085,8 @@ const todoSep=(g,i)=>gfilter===TODO&&g[i].done&&(i===0||!g[i-1].done)
 const LIFE='life';
 const HND={h:['🔥','Хочу'],n:['🔧','Надо'],d:['⛓','Должен']};
 const PER=[['','🌐 Глобальная'],['year','📆 Год'],['month','🗓 Месяц']];
-let lifeF=localStorage.getItem('lifeF')||'', lifeSort=localStorage.getItem('lifeSort')||'own';
+let lifeF=localStorage.getItem('lifeF')||'', lifeSort=localStorage.getItem('lifeSort')||'own', lifeMv=false;
+const LSORT=[['own','↕ Мой порядок'],['imp','⭐ По важности'],['type','🔥 По типу']];
 const lifeFields=x=>`<div id="lfF">
   <label class="fld" style="margin-bottom:12px"><span>Период</span><select id="lfPer">${PER.map(([k,n])=>`<option value="${k}"${(x.per||'')===k?' selected':''}>${n}</option>`).join('')}</select></label>
   <label class="fld" id="lfDueW" style="margin-bottom:12px"><span>Срок</span><input type="date" id="lfDue" value="${x.per&&x.due||''}"></label>
@@ -3103,23 +3109,23 @@ function lifeRead(x){
 const lifeClear=x=>['per','hnd','imp'].forEach(k=>delete x[k]);
 const lifeOk=x=>!lifeF||(lifeF==='none'?!x.hnd:lifeF==='plan'?!!x.per:lifeF==='free'?!x.per:x.hnd===lifeF);
 function lifeHead(g){
-  const plan=g.filter(x=>x.per&&!x.done).length, dn=g.filter(x=>x.done).length;
-  const cnt=k=>g.filter(x=>x.hnd===k).length;
-  const F=[['','Все'],['h','🔥 Хочу '+cnt('h')],['n','🔧 Надо '+cnt('n')],['d','⛓ Должен '+cnt('d')],['none','Без метки '+g.filter(x=>!x.hnd).length],['plan','В плане'],['free','Не в плане']];
-  return `<div class="card"><div class="small muted" style="margin-bottom:8px">Всего ${g.length} · в плане ${plan} · выполнено ${dn}</div>
-    <div class="chips" id="lfFil">${F.map(([k,n])=>`<button class="chip${lifeF===k?' on':''}" data-f="${k}">${n}</button>`).join('')}</div>
-    <label class="fld" style="margin-top:10px"><span>Сортировка</span><select id="lfSort">${[['own','Мой порядок (↑↓)'],['imp','По важности'],['type','По типу: хочу → надо → должен']].map(([k,n])=>`<option value="${k}"${lifeSort===k?' selected':''}>${n}</option>`).join('')}</select></label></div>`;
+  /* 02.01.2027 компактно (Олег: «громоздко»): счётчик, одна строка фильтров с прокруткой, сортировка — одна кнопка-переключатель */
+  const plan=g.filter(x=>x.per&&!x.done).length, dn=g.filter(x=>x.done).length, cnt=k=>g.filter(x=>x.hnd===k).length;
+  const F=[['','Все '+g.length],['h','🔥 '+cnt('h')],['n','🔧 '+cnt('n')],['d','⛓ '+cnt('d')],['none','Без метки '+g.filter(x=>!x.hnd).length],['plan','В плане '+plan],['free','Не в плане']];
+  return `<div class="card lhd" style="padding:10px 12px"><div class="chips" id="lfFil">${F.map(([k,n])=>`<button class="chip${lifeF===k?' on':''}" data-f="${k}">${n}</button>`).join('')}</div>
+    <div class="row" style="margin-top:8px;gap:6px"><button class="chip" id="lfSort">${(LSORT.find(z=>z[0]===lifeSort)||LSORT[0])[1]}</button>
+    ${lifeSort==='own'?`<button class="chip${lifeMv?' on':''}" id="lfMv">✋ Переставить</button>`:''}<span class="spacer"></span><span class="small muted">выполнено ${dn}</span></div></div>`;
 }
 function lifeRow(x){
-  const meta=[x.hnd?HND[x.hnd].join(' '):'',x.imp?'⭐'.repeat(x.imp):'',x.per&&x.due?'до '+fmtD(x.due)+(x.due.slice(0,4)!==today().slice(0,4)?' '+x.due.slice(0,4):''):''].filter(Boolean).join(' · ');
+  const y=today().slice(0,4), d=x.per&&x.due?(x.due===y+'-12-31'&&x.per==='year'?'':x.due.slice(8)+'.'+x.due.slice(5,7)+(x.due.slice(0,4)!==y?'.'+x.due.slice(2,4):'')):'';
   const late=x.per&&x.due&&!x.done&&x.due<today();
-  return `<div class="row" style="margin-bottom:7px;gap:4px">
-    <button class="pill gtg ${x.done?'on':''}" data-id="${x.id}" style="flex:1;margin:0">
+  const meta=[x.imp?'⭐'.repeat(x.imp):'',d?(late?'⚠ ':'')+'до '+d:''].filter(Boolean).join(' ');
+  return `<div class="row" style="margin-bottom:5px;gap:4px">
+    <button class="pill gtg lrow ${x.done?'on':''}" data-id="${x.id}" style="flex:1;margin:0">
       <span class="box"><svg viewBox="0 0 24 24"><path d="M4 12l6 6L20 6"/></svg></span>
-      <span class="nm"><span style="${x.done?'opacity:.55;text-decoration:line-through':''}">${qBadge(x)}${esc(x.text)}</span>${meta?`<span class="tdm${late?' late':''}">${meta}</span>`:''}</span>
+      <span class="nm">${meta?`<span class="lm">${meta}</span>`:''}<span style="${x.done?'opacity:.55;text-decoration:line-through':''}">${x.hnd?HND[x.hnd][0]+' ':''}${qBadge(x)}${esc(x.text)}</span></span>
     </button>
-    ${lifeSort==='own'&&!x.done?`<button class="btn ghost lmv" data-id="${x.id}" data-d="-1" title="Выше" style="flex:none;padding:0 7px">↑</button><button class="btn ghost lmv" data-id="${x.id}" data-d="1" title="Ниже" style="flex:none;padding:0 7px">↓</button>`:''}
-    <button class="btn ghost ged" data-id="${x.id}" title="Изменить" style="flex:none">✎</button></div>`;
+    ${lifeMv&&lifeSort==='own'&&!x.done?`<button class="btn ghost lmv" data-id="${x.id}" data-d="-1" title="Выше" style="flex:none;padding:0 6px">↑</button><button class="btn ghost lmv" data-id="${x.id}" data-d="1" title="Ниже" style="flex:none;padding:0 6px">↓</button>`:''}</div>`;
 }
 function lifeSorted(L){
   const ord=new Map(DB.goals.map((x,i)=>[x.id,i]));
@@ -3142,7 +3148,8 @@ function lifeMove(id,d){
 }
 function lifeBindList(){
   $$('#lfFil .chip').forEach(b=>b.onclick=()=>{lifeF=b.dataset.f; localStorage.setItem('lifeF',lifeF); rGoals()});
-  const so=$('#lfSort'); if(so) so.onchange=()=>{lifeSort=so.value; localStorage.setItem('lifeSort',lifeSort); rGoals()};
+  const so=$('#lfSort'); if(so) so.onclick=()=>{const i=LSORT.findIndex(z=>z[0]===lifeSort); lifeSort=LSORT[(i+1)%LSORT.length][0]; localStorage.setItem('lifeSort',lifeSort); rGoals()};
+  const mv=$('#lfMv'); if(mv) mv.onclick=()=>{lifeMv=!lifeMv; rGoals()};
   $$('.lmv').forEach(b=>b.onclick=()=>lifeMove(b.dataset.id,+b.dataset.d));
 }
 const todoClear=x=>{['due','at','tile','rep','rem','from','place','info','maybe'].forEach(k=>delete x[k])};
