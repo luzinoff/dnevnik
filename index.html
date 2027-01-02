@@ -2804,7 +2804,7 @@ const hl=t=>esc(t).replace(/#([\wа-яёА-ЯЁ-]+)/g,'<span class="tag">#$1</sp
 /* Разделы целей и заметок можно переименовывать и добавлять свои,
    поэтому списки живут в данных. Ниже — только то, с чего начинали. */
 const SCOPES_DEF=[['todo','✅ Дела'],['month','Месяц'],['year','Год'],['regular','Регулярные'],
-  ['life','Глобальные'],['wish','100 хочу']];
+  ['life','🎯 Цели'],['wish','100 хочу']];
 const NSEC_DEF=[['ideas','Идеи и инсайты'],
   ['wins','Победы'],['books','Книги'],['insights','Инсайты'],
   ['biz','🚀 Проекты'],['free','Свои'],['rules','🎲 Правила игры']];
@@ -3071,6 +3071,80 @@ const todoBind=()=>$$('#tdRem .chip, #tdMb .chip').forEach(b=>b.onclick=()=>b.cl
 let todoDoneOpen=false;
 const todoSep=(g,i)=>gfilter===TODO&&g[i].done&&(i===0||!g[i-1].done)
   ?`<button class="td-sep" id="tdDone" aria-expanded="${todoDoneOpen}">Выполнено · ${g.filter(x=>x.done).length} <span>${todoDoneOpen?'▴':'▾'}</span></button>`:'';
+/* ---------- «🎯 Цели» (02.01.2027, просьба Олега) ----------
+   Один список вместо «Глобальных» и «Года»: раздел life. Внутри группы по периоду
+   x.per: 'year' (📆 Год), 'month' (🗓 Месяц), пусто (🌐 Глобальные); срок x.due.
+   Метка x.hnd: h — хочу, n — надо, d — должен; важность x.imp 1–3.
+   Порядок «мой» — порядок в DB.goals, двигается стрелками ↑↓. Цели «Года» перенесены
+   сюда с x.per='year' (раздел year удалён через DB.secDel), Дела живут отдельно. */
+const LIFE='life';
+const HND={h:['🔥','Хочу'],n:['🔧','Надо'],d:['⛓','Должен']};
+const PER=[['','🌐 Глобальная'],['year','📆 Год'],['month','🗓 Месяц']];
+let lifeF=localStorage.getItem('lifeF')||'', lifeSort=localStorage.getItem('lifeSort')||'own';
+const lifeFields=x=>`<div id="lfF">
+  <label class="fld" style="margin-bottom:12px"><span>Период</span><select id="lfPer">${PER.map(([k,n])=>`<option value="${k}"${(x.per||'')===k?' selected':''}>${n}</option>`).join('')}</select></label>
+  <label class="fld" id="lfDueW" style="margin-bottom:12px"><span>Срок</span><input type="date" id="lfDue" value="${x.per&&x.due||''}"></label>
+  <div class="small muted" style="margin-bottom:6px">Для меня это</div>
+  <div class="chips" id="lfH" style="margin-bottom:12px">${Object.entries(HND).map(([k,[ic,lb]])=>`<button type="button" class="chip${x.hnd===k?' on':''}" data-v="${k}">${ic} ${lb}</button>`).join('')}</div>
+  <div class="small muted" style="margin-bottom:6px">Важность</div>
+  <div class="chips" id="lfI" style="margin-bottom:14px">${[1,2,3].map(n=>`<button type="button" class="chip${(+x.imp||0)===n?' on':''}" data-v="${n}">${'⭐'.repeat(n)}</button>`).join('')}</div></div>`;
+function lifeBind(){
+  const one=sel=>$$(sel+' .chip').forEach(b=>b.onclick=()=>{const on=b.classList.contains('on'); $$(sel+' .chip').forEach(c=>c.classList.remove('on')); if(!on) b.classList.add('on')});
+  one('#lfH'); one('#lfI');
+  const per=$('#lfPer'), due=$('#lfDue'), sh=()=>{$('#lfDueW').style.display=per.value?'':'none'};
+  per.onchange=()=>{ if(per.value){const d=new Date(); due.value=per.value==='year'?`${d.getFullYear()}-12-31`:iso(new Date(d.getFullYear(),d.getMonth()+1,0))} sh()};
+  sh();
+}
+function lifeRead(x){
+  const per=$('#lfPer').value, due=$('#lfDue').value, h=$('#lfH .chip.on'), i=$('#lfI .chip.on');
+  per?x.per=per:delete x.per; per&&due?x.due=due:delete x.due;
+  h?x.hnd=h.dataset.v:delete x.hnd; i?x.imp=+i.dataset.v:delete x.imp;
+}
+const lifeClear=x=>['per','hnd','imp'].forEach(k=>delete x[k]);
+const lifeOk=x=>!lifeF||(lifeF==='none'?!x.hnd:lifeF==='plan'?!!x.per:lifeF==='free'?!x.per:x.hnd===lifeF);
+function lifeHead(g){
+  const plan=g.filter(x=>x.per&&!x.done).length, dn=g.filter(x=>x.done).length;
+  const cnt=k=>g.filter(x=>x.hnd===k).length;
+  const F=[['','Все'],['h','🔥 Хочу '+cnt('h')],['n','🔧 Надо '+cnt('n')],['d','⛓ Должен '+cnt('d')],['none','Без метки '+g.filter(x=>!x.hnd).length],['plan','В плане'],['free','Не в плане']];
+  return `<div class="card"><div class="small muted" style="margin-bottom:8px">Всего ${g.length} · в плане ${plan} · выполнено ${dn}</div>
+    <div class="chips" id="lfFil">${F.map(([k,n])=>`<button class="chip${lifeF===k?' on':''}" data-f="${k}">${n}</button>`).join('')}</div>
+    <label class="fld" style="margin-top:10px"><span>Сортировка</span><select id="lfSort">${[['own','Мой порядок (↑↓)'],['imp','По важности'],['type','По типу: хочу → надо → должен']].map(([k,n])=>`<option value="${k}"${lifeSort===k?' selected':''}>${n}</option>`).join('')}</select></label></div>`;
+}
+function lifeRow(x){
+  const meta=[x.hnd?HND[x.hnd].join(' '):'',x.imp?'⭐'.repeat(x.imp):'',x.per&&x.due?'до '+fmtD(x.due)+(x.due.slice(0,4)!==today().slice(0,4)?' '+x.due.slice(0,4):''):''].filter(Boolean).join(' · ');
+  const late=x.per&&x.due&&!x.done&&x.due<today();
+  return `<div class="row" style="margin-bottom:7px;gap:4px">
+    <button class="pill gtg ${x.done?'on':''}" data-id="${x.id}" style="flex:1;margin:0">
+      <span class="box"><svg viewBox="0 0 24 24"><path d="M4 12l6 6L20 6"/></svg></span>
+      <span class="nm"><span style="${x.done?'opacity:.55;text-decoration:line-through':''}">${qBadge(x)}${esc(x.text)}</span>${meta?`<span class="tdm${late?' late':''}">${meta}</span>`:''}</span>
+    </button>
+    ${lifeSort==='own'&&!x.done?`<button class="btn ghost lmv" data-id="${x.id}" data-d="-1" title="Выше" style="flex:none;padding:0 7px">↑</button><button class="btn ghost lmv" data-id="${x.id}" data-d="1" title="Ниже" style="flex:none;padding:0 7px">↓</button>`:''}
+    <button class="btn ghost ged" data-id="${x.id}" title="Изменить" style="flex:none">✎</button></div>`;
+}
+function lifeSorted(L){
+  const ord=new Map(DB.goals.map((x,i)=>[x.id,i]));
+  const key={imp:x=>-(+x.imp||0),type:x=>({h:0,n:1,d:2})[x.hnd]??3}[lifeSort];
+  return [...L].sort((a,b)=>(a.done-b.done)||(key?key(a)-key(b):0)||(a.per&&b.per&&a.due&&b.due&&lifeSort!=='own'?(a.due<b.due?-1:a.due>b.due?1:0):0)||ord.get(a.id)-ord.get(b.id));
+}
+function lifeList(g){
+  const L=g.filter(lifeOk);
+  const out=[['year','📆 Год'],['month','🗓 Месяц'],['','🌐 Глобальные']].map(([k,n])=>{
+    const a=lifeSorted(L.filter(x=>(x.per||'')===k)); if(!a.length) return '';
+    return `<div class="emo-mon">${n} · <span>${a.filter(x=>!x.done).length}</span></div>`+a.map(lifeRow).join('')}).join('');
+  return out||'<div class="empty">Под фильтр ничего не попало</div>';
+}
+function lifeMove(id,d){
+  const x=DB.goals.find(y=>y.id===id); if(!x) return;
+  const same=DB.goals.filter(y=>y.scope===LIFE&&!y.done&&(y.per||'')===(x.per||'')&&lifeOk(y));
+  const j=same.indexOf(x)+d; if(j<0||j>=same.length) return;
+  const o=same[j], a=DB.goals.indexOf(x), b=DB.goals.indexOf(o);
+  DB.goals[a]=o; DB.goals[b]=x; save(); rGoals();
+}
+function lifeBindList(){
+  $$('#lfFil .chip').forEach(b=>b.onclick=()=>{lifeF=b.dataset.f; localStorage.setItem('lifeF',lifeF); rGoals()});
+  const so=$('#lfSort'); if(so) so.onchange=()=>{lifeSort=so.value; localStorage.setItem('lifeSort',lifeSort); rGoals()};
+  $$('.lmv').forEach(b=>b.onclick=()=>lifeMove(b.dataset.id,+b.dataset.d));
+}
 const todoClear=x=>{['due','at','tile','rep','rem','from','place','info','maybe'].forEach(k=>delete x[k])};
 function rGoals(){
   const hgM=hgMed(); if(hgM) hgMigrate(hgM);
@@ -3089,7 +3163,7 @@ function rGoals(){
     </div>
     <button class="btn sm" id="gAdd" style="margin-top:11px">+ Новая цель</button>`}
   </div>
-  ${gfilter===HG_TAB?hgPane(hgM):g.length?g.map((x,i)=>todoSep(g,i)+(gfilter===TODO&&x.done&&!todoDoneOpen?'':`
+  ${gfilter===LIFE&&g.length?lifeHead(g)+lifeList(g):gfilter===HG_TAB?hgPane(hgM):g.length?g.map((x,i)=>todoSep(g,i)+(gfilter===TODO&&x.done&&!todoDoneOpen?'':`
     <div class="row" style="margin-bottom:7px;gap:4px">
     <button class="pill gtg ${x.done?'on':''}" data-id="${x.id}" style="flex:1;margin:0">
       <span class="box"><svg viewBox="0 0 24 24"><path d="M4 12l6 6L20 6"/></svg></span>
@@ -3107,6 +3181,7 @@ function rGoals(){
     if(x.scope===TODO){todoDone(x,!x.done); save(); rGoals(); toast(x.done?'Сделано — записано в дневник дня':'Отметка снята')}
     else{goalMark(x,!x.done); save(); rGoals(); if(x.done&&qKind(x)) toast(`${QK[qKind(x)].ic} Квест выполнен: +${heroNum(QK[qKind(x)].xp)} опыта`)}});
   $$('.ged').forEach(b=>b.onclick=()=>editGoal(b.dataset.id));
+  if(gfilter===LIFE) lifeBindList();
   {const td=$('#tdDone'); if(td) td.onclick=()=>{todoDoneOpen=!todoDoneOpen;rGoals()}}
   if(gfilter===HG_TAB) return;
   $('#gAdd').onclick=()=>{
@@ -3114,14 +3189,16 @@ function rGoals(){
       <label class="fld" style="margin-bottom:12px"><span>Текст</span><input type="text" id="gt"></label>
       <label class="fld" style="margin-bottom:16px"><span>Раздел</span><select id="gs">${SCOPES().map(([k,n])=>`<option value="${k}"${k===gfilter?' selected':''}>${n}</option>`).join('')}</select></label>
       ${todoFields({})}
+      ${lifeFields({})}
       ${questFields({})}
       <div class="row"><button class="btn" data-close style="flex:1">Отмена</button>
         <button class="btn primary" id="gok" style="flex:1">Добавить</button></div>`);
     setTimeout(()=>$('#gt').focus(),80);
-    const tdShow=()=>{$('#tdF').style.display=$('#gs').value===TODO?'':'none'}; tdShow(); $('#gs').onchange=tdShow; todoBind(); questBind();
+    const tdShow=()=>{$('#tdF').style.display=$('#gs').value===TODO?'':'none'; $('#lfF').style.display=$('#gs').value===LIFE?'':'none'}; tdShow(); $('#gs').onchange=tdShow; todoBind(); questBind(); lifeBind();
     $('#gok').onclick=()=>{const t=$('#gt').value.trim();if(!t)return toast('Пусто');
       const ng={id:uid(),text:t,scope:$('#gs').value,done:false,created:today()};
       if(ng.scope===TODO) todoRead(ng);
+      if(ng.scope===LIFE) lifeRead(ng);
       questRead(ng);
       DB.goals.unshift(ng);
       save();closeSheet();rGoals()};
@@ -3163,6 +3240,7 @@ function editGoal(id){
       <input type="text" id="gt" value="${esc(x.text)}"></label>
     ${typeFields('goals',x.scope)}
     ${todoFields(x)}
+    ${lifeFields(x)}
     ${questFields(x)}
     ${x.scope===TODO&&x.rep&&!x.done?`<button class="btn" id="gskip" style="width:100%;margin-bottom:10px">⏭ Пропустить — перенести на следующий повтор</button>`:''}
     <div class="row"><button class="btn danger" id="gdel">Удалить</button>
@@ -3180,6 +3258,8 @@ function editGoal(id){
   };
   const tdShow=()=>{$('#tdF').style.display=$('#ekind').value==='goals'&&$('#esec').value===TODO?'':'none'};
   tdShow(); todoBind(); questBind(); $('#esec').addEventListener('change',tdShow); $('#ekind').addEventListener('change',tdShow);
+  const lfShow=()=>{$('#lfF').style.display=$('#ekind').value==='goals'&&$('#esec').value===LIFE?'':'none'};
+  lfShow(); lifeBind(); $('#esec').addEventListener('change',lfShow); $('#ekind').addEventListener('change',lfShow);
   const qShow=()=>{$('#qF').style.display=$('#ekind').value==='goals'?'':'none'}; qShow(); $('#ekind').addEventListener('change',qShow);
   $('#gdel').onclick=()=>{
     if(!confirm('Удалить цель?'))return;
@@ -3192,6 +3272,7 @@ function editGoal(id){
       const moved = to!==x.scope;
       x.text=t; x.scope=to;
       if(to===TODO) todoRead(x); else todoClear(x);
+      if(to===LIFE) lifeRead(x); else lifeClear(x);
       questRead(x);
       save(); closeSheet(); if(tab==='hero') rHero(); else rGoals();
       if(moved) movedToast('goals',to);
